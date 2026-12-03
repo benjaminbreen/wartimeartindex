@@ -50,7 +50,8 @@
             <p class="hero-sub">
               Private by design — images never leave your browser.
               <span class="hero-credit">
-                Overseen by <a href="mailto:bebreen@ucsc.edu" class="credit-link">Benjamin Breen</a>
+                Overseen by <a href="https://historyproblems.com" class="credit-link" target="_blank" rel="noopener">Benjamin Breen</a>
+                · <a href="https://historyproblems.com/leads/forced-sales" class="credit-link" target="_blank" rel="noopener">The research behind this index</a>
               </span>
             </p>
           </div>
@@ -68,7 +69,7 @@
                   id="keyword-input"
                   type="search"
                   class="keyword-input"
-                  placeholder="Search a subject, style, or drop a photo…"
+                  placeholder="Search an artist, owner, title, lot… or drop a photo"
                   aria-label="Search artworks by keyword"
                 />
               </div>
@@ -97,6 +98,18 @@
                   <button type="button" class="seg-btn" data-objtype="sculpture" role="tab" aria-selected="false">Sculpture</button>
                   <button type="button" class="seg-btn" data-objtype="decorative" role="tab" aria-selected="false">Decorative</button>
                 </div>
+              </div>
+
+              <div class="control-group">
+                <label class="micro-label" for="status-filter">RECORD STATUS</label>
+                <select id="status-filter" class="status-select">
+                  <option value="any" selected>Any record</option>
+                  <option value="missing">Lost or missing after 1945</option>
+                  <option value="not_restituted">Seized by the ERR, no restitution recorded</option>
+                  <option value="federal">Held or sold by the German federal government</option>
+                  <option value="prior_unrecorded">Linz/Göring: prior owner unrecorded</option>
+                  <option value="persecution">Confiscation or forced sale recorded</option>
+                </select>
               </div>
 
               <div class="control-group">
@@ -270,10 +283,10 @@
       <div class="container footer-inner">
         <p>
           Research overseen by Benjamin Breen (Professor of History, University of California, Santa Cruz,
-          <a href="mailto:bebreen@ucsc.edu">bebreen@ucsc.edu</a>). Built with Gemini 4.
+          <a href="mailto:bebreen@ucsc.edu">bebreen@ucsc.edu</a>). Built with Gemini 4 and Claude; image descriptions by GPT-6 Luna.
         </p>
         <p class="footer-sources">
-          Sources: Heidelberg German Sales (1933–1945) · DHM Linz &amp; Göring Databases · ERR Jeu de Paume
+          Sources: Heidelberg University Library, German Sales 1930–1945 · Deutsches Historisches Museum, Linz and Göring databases · ERR Project, Jeu de Paume database · Wikimedia Commons
         </p>
       </div>
     </footer>
@@ -357,25 +370,29 @@
       </div>
       <div class="about-body">
         <p>
-          This free research tool lets historians, curators, and the public search
-          <strong>36,877 historical photographs</strong> recorded in Europe between 1933 and 1945—either
-          by uploading a photograph of a painting or by searching English visual descriptions, object types,
-          and archival citations.
+          This free research tool lets historians, curators and the public search
+          <strong>36,877 historical photographs</strong> recorded in Europe between 1933 and 1945, by uploading
+          a photograph of an artwork or by searching names, titles, collections and lot numbers.
         </p>
         <h4>What is included</h4>
         <ul>
-          <li><strong>27,231</strong> individual lot photographs cropped from 743 digitized 1933–1945 German auction catalogues (Heidelberg University Library / Getty Research Institute <em>German Sales</em>).</li>
-          <li><strong>7,370</strong> photographs from the Deutsches Historisches Museum databases for Hitler's <em>Sonderauftrag Linz</em> and the Hermann Göring collection.</li>
-          <li><strong>2,276</strong> wartime confiscation and loss photographs, primarily from the ERR Jeu de Paume inventory.</li>
+          <li><strong>27,231</strong> lot photographs cropped from 743 digitised German, Austrian and Swiss auction catalogues of 1933–1945 (Heidelberg University Library, <em>German Sales 1930–1945</em>).</li>
+          <li><strong>7,370</strong> records from the Deutsches Historisches Museum databases of the <em>Sonderauftrag Linz</em> and the Hermann Göring collection.</li>
+          <li><strong>2,026</strong> records from the ERR Project's database of art seized by the Einsatzstab Reichsleiter Rosenberg and processed at the Jeu de Paume in Paris.</li>
+          <li><strong>250</strong> images from Wikimedia Commons of works destroyed or lost in the war, and related documents.</li>
         </ul>
-        <h4>AI visual descriptions &amp; translations</h4>
+        <h4>Where each part of a record comes from</h4>
         <p>
-          Every photograph has been given a concise, purely visual English description, object category, and
-          broad style estimate using OpenAI's <code>gpt-6-luna</code>, and German/French catalogue headers and
-          provenance notes have been translated into English. AI descriptions are always separated from the
-          original archival citations (which remain viewable verbatim in every record). Placeholder cards
-          such as “Kein Bild” boxes and paper file slips are filtered out automatically.
+          The record panel shows the source's own fields first: sale and lot for auction photographs, the
+          provenance chain for Linz and Göring works, and the seizure, movements, restitution and archival
+          references for ERR cards. Names, places and descriptions are given as written in the source.
         </p>
+        <ul>
+          <li><strong>Auction lots.</strong> The lot number and the printed caption under each plate were read by OCR from the catalogue pages. OCR makes mistakes; check the page scan.</li>
+          <li><strong>Linz and Göring.</strong> Provenance is split into its recorded steps. Category labels (for example “Kunsthandel Deutschland”, art trade, Germany) are translated; names are not.</li>
+          <li><strong>Record status</strong> (lost, restituted, federal holdings and so on) is derived from the source's post-war fields. It reflects what the database records, not current legal status.</li>
+          <li><strong>AI text</strong> appears last in each record and is labelled. Older image descriptions were written by GPT-6 Luna from a small thumbnail alone and can be wrong. English titles marked as machine translations were also produced by GPT-6 Luna.</li>
+        </ul>
         <h4>Privacy &amp; visual matching</h4>
         <p>
           Visual matching runs locally inside your web browser—photographs you drop onto this page are never
@@ -385,8 +402,9 @@
         <h4>Credits</h4>
         <p>
           Research overseen by Benjamin Breen (Professor of History, University of California, Santa Cruz,
-          contact: <a href="mailto:bebreen@ucsc.edu">bebreen@ucsc.edu</a>). This index and the underlying
-          research tools were compiled by Gemini 4.
+          contact: <a href="mailto:bebreen@ucsc.edu">bebreen@ucsc.edu</a>). The index was compiled with Gemini 4
+          and revised with Claude. The underlying research is described at
+          <a href="https://historyproblems.com/leads/forced-sales" target="_blank" rel="noopener">historyproblems.com</a>.
         </p>
       </div>
     </dialog>

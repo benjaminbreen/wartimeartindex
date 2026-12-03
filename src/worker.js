@@ -12,7 +12,7 @@ import { AutoImageProcessor, AutoModel, RawImage, env } from "@huggingface/trans
 env.allowLocalModels = false;
 env.useBrowserCache = true;
 
-const DATA_CACHE = "pvi-data-v3";
+const DATA_CACHE = "pvi-data-v5";
 const INV_127 = 1.0 / 127.0;
 
 const TYPE_LABELS = {
@@ -55,7 +55,8 @@ const DECORATIVE_TYPES = new Set([
 let dataBase = "/data";
 let manifest = null;
 let meta = null;
-let enrichment = null; // Optional enrichment.json (visual descriptions + EN translations)
+let enrichment = null; // Optional enrichment.json (image-only AI descriptions; low trust)
+let labels = null; // labels.json: per-item title, subtitle, status, flags, search text (built from the records)
 let embBytes = null; // Int8Array of length N * 768
 let scales = null; // Float32Array of length N
 let searchCorpus = null; // Pre-lowercased concatenated strings for instant keyword search
@@ -136,51 +137,22 @@ async function fetchCachedWithProgress(url, onProgress) {
 
 function buildSearchCorpus() {
   searchCorpus = new Array(count);
-  const items = meta.items;
-  const cats = meta.cats;
-  const enr = enrichment;
-  const vis = enr ? enr.vis : null;
-  const types = enr ? enr.types : null;
-  const subjects = enr ? enr.subjects : null;
-  const styles = enr ? enr.styles : null;
-  const catsEn = enr ? enr.cats_en : null;
-  const itemsEn = enr ? enr.items_en : null;
-  const itemsEnOff = enr ? enr.items_en_offset : count;
-
+  const vis = enrichment ? enrichment.vis : null;
   for (let i = 0; i < count; i++) {
-    const rec = items[i];
-    const src = rec[0];
     const parts = [];
-
+    if (labels && labels.items[i]) parts.push(labels.items[i][4]);
+    // Image-only AI text helps find visual motifs ("horse", "ship"); it ranks below record text.
     if (vis && vis[i]) {
-      const [tId, sId, stId, ti, desc, tagsStr] = vis[i];
-      if (ti) parts.push(ti);
-      if (desc) parts.push(desc);
-      if (tagsStr) parts.push(tagsStr);
-      const tKey = types[tId];
-      if (tKey) parts.push(TYPE_LABELS[tKey] || tKey);
-      const sKey = subjects[sId];
-      if (sKey) parts.push(SUBJECT_LABELS[sKey] || sKey);
-      if (stId && styles[stId]) parts.push(styles[stId]);
+      const [, , , ti, desc, tagsStr] = vis[i];
+      parts.push(ti, desc, tagsStr);
     }
-
+    const src = meta.items[i][0];
     if (src === 0) {
-      const catIdx = rec[1];
-      const cat = cats[catIdx];
-      parts.push(cat[1], cat[2], String(cat[3] || ""), rec[3] || "");
-      if (catsEn && catsEn[catIdx]) {
-        parts.push(catsEn[catIdx][0], catsEn[catIdx][1], catsEn[catIdx][2]);
-      }
-    } else if (src === 1 || src === 2) {
-      parts.push(rec[1], rec[2], rec[3], rec[4], src === 1 ? "linz" : "goering göring");
-      const ie = itemsEn && i >= itemsEnOff ? itemsEn[i - itemsEnOff] : null;
-      if (ie) parts.push(ie[0], ie[1]);
-    } else {
-      parts.push(rec[1], rec[2], rec[3], "err jeu de paume");
-      const ie = itemsEn && i >= itemsEnOff ? itemsEn[i - itemsEnOff] : null;
-      if (ie) parts.push(ie[0], ie[1]);
-    }
-
+      const cat = meta.cats[meta.items[i][1]];
+      parts.push(cat[1], cat[2], String(cat[3] || ""), "auction");
+    } else if (src === 1) parts.push("linz");
+    else if (src === 2) parts.push("goering göring");
+    else if (src === 3) parts.push("err jeu de paume");
     searchCorpus[i] = parts.filter(Boolean).join(" ").toLowerCase();
   }
 }
@@ -189,10 +161,11 @@ async function loadMetadata(base) {
   if (metaReady) return;
   dataBase = base.replace(/\/$/, "");
 
-  const [manBuf, metaBuf, enrBuf] = await Promise.all([
+  const [manBuf, metaBuf, enrBuf, labBuf] = await Promise.all([
     fetchCachedWithProgress(`${dataBase}/manifest.json`),
     fetchCachedWithProgress(`${dataBase}/meta.json`),
     fetchCachedWithProgress(`${dataBase}/enrichment.json`).catch(() => null),
+    fetchCachedWithProgress(`${dataBase}/labels.json`).catch(() => null),
   ]);
 
   manifest = JSON.parse(new TextDecoder().decode(manBuf));
@@ -201,6 +174,7 @@ async function loadMetadata(base) {
     enrichment = JSON.parse(new TextDecoder().decode(enrBuf));
     placeholderTypeId = enrichment.types.indexOf("no_artwork_placeholder");
   }
+  if (labBuf) labels = JSON.parse(new TextDecoder().decode(labBuf));
 
   dim = manifest.dim;
   count = manifest.count;
@@ -345,24 +319,52 @@ function formatPlateLabel(raw) {
     .trim();
 }
 
+// Object type: from the record-aware pass (labels.json) when present, else the older image-only pass.
+function objectTypeOf(idx) {
+  const lab = labels && labels.items[idx];
+  if (lab && lab.length > 5 && labels.types) {
+    if (lab[3] & 8) return "no_artwork_placeholder";
+    if (lab[5] >= 0) return labels.types[lab[5]];
+    {
+      // no type from the records: use the image-only pass, unless that only said "placeholder"
+      const t = enrichment && enrichment.vis && enrichment.vis[idx] ? enrichment.types[enrichment.vis[idx][0]] : "";
+      return t === "no_artwork_placeholder" ? "" : t || "";
+    }
+  }
+  if (enrichment && enrichment.vis && enrichment.vis[idx]) return enrichment.types[enrichment.vis[idx][0]] || "";
+  return "";
+}
+
 function passesCommonFilters(idx, filters) {
   const rec = meta.items[idx];
   const src = rec[0];
 
-  // Auto-hide non-artwork placeholders ("Kein Bild", paper file slips)
-  if (enrichment && placeholderTypeId >= 0) {
-    const tId = enrichment.vis[idx][0];
-    if (tId === placeholderTypeId) return false;
+  // Hide photographs that are not the artwork ("Kein Bild" sheets, file slips) from visual
+  // search. Keyword and status searches still list them, since the record itself is useful.
+  {
+    const tKey = objectTypeOf(idx);
+    if (tKey === "no_artwork_placeholder" && !filters?.allowNoImage) return false;
 
     const objFilter = filters?.objectType || "all";
     if (objFilter !== "all") {
-      const tKey = enrichment.types[tId];
       if (objFilter === "decorative") {
         if (!DECORATIVE_TYPES.has(tKey)) return false;
       } else if (tKey !== objFilter) {
         return false;
       }
     }
+  }
+
+  const statusFilter = filters?.status || "any";
+  if (statusFilter !== "any" && labels) {
+    const row = labels.items[idx];
+    const st = labels.status_codes[row[2]] || "";
+    const fl = row[3];
+    if (statusFilter === "missing" && st !== "missing") return false;
+    if (statusFilter === "not_restituted" && st !== "not_restituted" && st !== "repatriated") return false;
+    if (statusFilter === "federal" && st !== "federal" && st !== "federal_sold") return false;
+    if (statusFilter === "prior_unrecorded" && !(fl & 1)) return false;
+    if (statusFilter === "persecution" && !(fl & 6)) return false;
   }
 
   const sourceFilter = filters?.source || "all";
@@ -389,147 +391,75 @@ function passesCommonFilters(idx, filters) {
 function hydrateItem(idx, score = null) {
   const rec = meta.items[idx];
   const src = rec[0];
+  const lab = labels ? labels.items[idx] : null;
+  const statusCode = lab ? labels.status_codes[lab[2]] || "" : "";
+  const flagBits = lab ? lab[3] : 0;
+  const flags = [];
+  if (flagBits & 1) flags.push("prior_unrecorded");
+  if (flagBits & 2) flags.push("confiscated");
+  if (flagBits & 4) flags.push("forced_sale");
 
-  // Visual AI enrichment fields
-  let objectType = "";
-  let objectTypeLabel = "";
-  let subject = "";
-  let subjectLabel = "";
-  let styleHint = "";
+  const objectType = objectTypeOf(idx);
   let visTitle = "";
-  let visDesc = "";
-  let tags = [];
-
   if (enrichment && enrichment.vis && enrichment.vis[idx]) {
-    const [tId, sId, stId, ti, desc, tagsStr] = enrichment.vis[idx];
-    objectType = enrichment.types[tId] || "";
-    objectTypeLabel = TYPE_LABELS[objectType] || "";
-    subject = enrichment.subjects[sId] || "";
-    subjectLabel = SUBJECT_LABELS[subject] || "";
-    styleHint = enrichment.styles[stId] || "";
-    visTitle = ti || "";
-    visDesc = desc || "";
-    tags = tagsStr ? tagsStr.split(", ").filter(Boolean) : [];
+    visTitle = enrichment.vis[idx][3] || "";
   }
+  const noImage = objectType === "no_artwork_placeholder";
+  const aspect = rec[rec.length - 1] / 100;
+  const base = { idx, score, src, statusCode, flags, noImage, aspect, objectType };
 
   if (src === 0) {
-    const [, catIdx, pageNum, plateLabel, aspect100] = rec;
-    const [slug, houseRaw, catTitleRaw, year, isHandex] = meta.cats[catIdx];
+    const [, catIdx, pageNum, plateLabel] = rec;
+    const [slug, houseRaw, , year, isHandex] = meta.cats[catIdx];
     const ce = enrichment && enrichment.cats_en ? enrichment.cats_en[catIdx] : null;
     const houseEn = (ce && ce[0]) || houseRaw || slug;
-    const catTitleEn = (ce && ce[1]) || catTitleRaw || "";
-    const saleDate = (ce && ce[2]) || "";
-    const pageUrl = pageNum
-      ? `https://digi.ub.uni-heidelberg.de/diglit/${slug}/${pageNum}`
-      : `https://digi.ub.uni-heidelberg.de/diglit/${slug}`;
+    const saleDate = (ce && ce[2]) || (year ? String(year) : "");
     const plateClean = formatPlateLabel(plateLabel);
-    const saleInfo = [houseEn, saleDate || (year ? String(year) : ""), plateClean, isHandex ? "Annotated copy" : ""]
-      .filter(Boolean)
-      .join(" · ");
-
+    const title = (lab && lab[0]) || `Unidentified lot, ${plateClean || "plate"}`;
     return {
-      idx,
-      score,
-      src,
-      sourceLabel: year ? `German Sales · ${year}` : "German Sales · 1933–45",
-      title: visTitle || houseEn,
-      house: houseEn,
-      saleDate,
-      subtitle: saleInfo,
-      catalogueEn: catTitleEn,
-      originalTitle: `${houseRaw} — ${catTitleRaw}`,
-      originalProv: "",
-      provenanceEn: "",
-      detail: [plateClean, isHandex ? "Annotated copy" : ""].filter(Boolean).join(" · "),
+      ...base,
+      sourceLabel: `Auction catalogue · ${year || "1933–45"}`,
+      title,
+      subtitle: [houseEn, saleDate, plateClean, isHandex ? "annotated copy" : ""].filter(Boolean).join(" · "),
+      detail: [houseEn, plateClean].filter(Boolean).join(" · "),
       year,
       isHandex: Boolean(isHandex),
-      aspect: aspect100 / 100,
-      url: pageUrl,
+      url: pageNum
+        ? `https://digi.ub.uni-heidelberg.de/diglit/${slug}/${pageNum}`
+        : `https://digi.ub.uni-heidelberg.de/diglit/${slug}`,
       catUrl: `https://digi.ub.uni-heidelberg.de/diglit/${slug}`,
-      objectType,
-      objectTypeLabel,
-      subject,
-      subjectLabel,
-      styleHint,
-      visTitle,
-      visDesc,
-      tags,
     };
   }
-
-  const ie =
-    enrichment && enrichment.items_en && idx >= enrichment.items_en_offset
-      ? enrichment.items_en[idx - enrichment.items_en_offset]
-      : null;
 
   if (src === 1 || src === 2) {
-    const [, code, acc, titleRaw, provRaw, dims, aspect100] = rec;
+    const [, code, acc, titleRaw] = rec;
     const isLinz = src === 1;
-    const url = isLinz
-      ? `https://www.dhm.de/datenbank/linzdbv2/queryresult.php?single_obj=${encodeURIComponent(code)}`
-      : `https://www.dhm.de/datenbank/goering/dhm_goering.php?seite=5&fld_0=${encodeURIComponent(code)}`;
-    const titleEn = (ie && ie[0]) || titleRaw || acc;
-    const provEn = (ie && ie[1]) || provRaw || "";
     return {
-      idx,
-      score,
-      src,
-      sourceLabel: isLinz ? `Linz Collection · ${acc}` : `Göring Collection · ${code}`,
-      title: titleEn,
-      house: isLinz ? "Sonderauftrag Linz (DHM)" : "Hermann Göring Collection (DHM)",
-      saleDate: "",
-      subtitle: provEn || visDesc,
-      catalogueEn: "",
-      originalTitle: titleRaw,
-      originalProv: provRaw,
-      provenanceEn: provEn,
-      detail: dims ? `Size: ${dims}` : "",
+      ...base,
+      sourceLabel: isLinz ? `Sonderauftrag Linz · ${acc}` : `Göring collection · ${code}`,
+      title: (lab && lab[0]) || titleRaw || acc,
+      subtitle: "",
+      detail: isLinz ? acc : code,
       year: 0,
       isHandex: false,
-      aspect: aspect100 / 100,
-      url,
+      url: isLinz
+        ? `https://www.dhm.de/datenbank/linzdbv2/queryresult.php?single_obj=${encodeURIComponent(code)}`
+        : `https://www.dhm.de/datenbank/goering/dhm_goering.php?seite=5&fld_0=${encodeURIComponent(code)}`,
       catUrl: "",
-      objectType,
-      objectTypeLabel,
-      subject,
-      subjectLabel,
-      styleHint,
-      visTitle,
-      visDesc,
-      tags,
     };
   }
 
-  const [, inv, titleRaw, noteRaw, url, aspect100] = rec;
-  const titleEn = (ie && ie[0]) || titleRaw || inv;
-  const provEn = (ie && ie[1]) || noteRaw || "";
+  const [, inv, titleRaw, , url] = rec;
   return {
-    idx,
-    score,
-    src,
-    sourceLabel: src === 3 ? `ERR Archive · ${inv}` : "Wartime Loss List",
-    title: titleEn,
-    house: src === 3 ? "ERR Jeu de Paume Database" : "Wartime Loss Archive",
-    saleDate: "",
-    subtitle: provEn || visDesc,
-    catalogueEn: "",
-    originalTitle: titleRaw,
-    originalProv: noteRaw,
-    provenanceEn: provEn,
-    detail: src === 3 ? `Record ${inv}` : "",
+    ...base,
+    sourceLabel: src === 3 ? `ERR Jeu de Paume · ${String(inv).split(" Kiste")[0]}` : "Wikimedia Commons",
+    title: (lab && lab[0]) || titleRaw || inv || visTitle,
+    subtitle: lab ? lab[1] : "",
+    detail: src === 3 ? String(inv).split(" Kiste")[0] : "",
     year: 0,
     isHandex: false,
-    aspect: aspect100 / 100,
     url: url || "",
     catUrl: "",
-    objectType,
-    objectTypeLabel,
-    subject,
-    subjectLabel,
-    styleHint,
-    visTitle,
-    visDesc,
-    tags,
   };
 }
 
@@ -624,13 +554,14 @@ function runKeywordSearch(query, filters) {
     .split(/\s+/)
     .filter((t) => t.length >= 2);
 
-  if (!terms.length) {
+  const browsing = !terms.length && filters?.status && filters.status !== "any";
+  if (!terms.length && !browsing) {
     post({ type: "results", mode: "keyword", query: "", results: [], totalMatches: 0, scanned: 0, elapsedMs: 0 });
     return;
   }
+  filters = { ...filters, allowNoImage: true };
 
   const limit = Number(filters?.limit || 48);
-  const vis = enrichment ? enrichment.vis : null;
   const matched = [];
   let totalMatches = 0;
 
@@ -647,21 +578,19 @@ function runKeywordSearch(query, filters) {
     if (!ok) continue;
 
     totalMatches++;
-    // Rank exact title/tag hits above body/catalogue hits
+    // Rank hits in the record title above hits in other record text, and both above
+    // hits that only appear in the image-only AI description.
     let rankScore = 1;
-    if (vis && vis[i]) {
-      const tiLow = (vis[i][3] || "").toLowerCase();
-      const tgLow = (vis[i][5] || "").toLowerCase();
-      const dLow = (vis[i][4] || "").toLowerCase();
+    if (labels && labels.items[i]) {
+      const titleLow = (labels.items[i][0] || "").toLowerCase();
+      const recLow = labels.items[i][4] || "";
       for (let t = 0; t < terms.length; t++) {
-        const term = terms[t];
-        if (tiLow.includes(term)) rankScore += 5;
-        if (tgLow.includes(term)) rankScore += 4;
-        if (dLow.includes(term)) rankScore += 2;
+        if (titleLow.includes(terms[t])) rankScore += 6;
+        else if (recLow.includes(terms[t])) rankScore += 3;
       }
+      if (labels.items[i][2]) rankScore += 0.5;
     }
-    // Slight boost for DHM/ERR records when artist/provenance matches directly
-    if (meta.items[i][0] !== 0) rankScore += 0.5;
+    if (objectTypeOf(i) === "no_artwork_placeholder") rankScore -= 3;
     matched.push([i, rankScore]);
   }
 

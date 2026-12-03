@@ -4,7 +4,7 @@
  * Includes a safe fallback if a proxy or dev server returns HTTP 200 instead of 206.
  */
 
-const CACHE_NAME = "pvi-data-v1";
+const CACHE_NAME = "pvi-data-v5";
 
 export class ThumbnailStore {
   constructor(dataBase) {

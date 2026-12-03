@@ -17,7 +17,7 @@
   ],
   "scales_file": "scales.f32",
   "thumb_idx_file": "thumb_idx.bin",
-  "thumb_shards": 8,
+  "thumb_shards": 9,
   "counts": {
     "gs": 27231,
     "linz": 4967,
@@ -25,5 +25,6 @@
     "err": 2026,
     "other_lost": 250
   },
-  "catalogue_count": 743
+  "catalogue_count": 743,
+  "replaced_shard": 8
 }
