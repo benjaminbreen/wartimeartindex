@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>The Wartime Art Index — Visual Search of 1933–1945 Provenance Archives</title>
+    <meta
+      name="description"
+      content="Upload a photograph of a painting to visually search 36,877 photographs from 1933–1945 German auction catalogues, the Linz and Göring archives, and Nazi-era loss lists."
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="#top" id="brand-home" class="brand-wordmark">THE WARTIME ART INDEX</a>
+        <nav class="header-nav" aria-label="Primary">
+          <button type="button" class="nav-link" id="nav-search">Search</button>
+          <button type="button" class="nav-link" id="nav-archive">Archive</button>
+          <button type="button" class="nav-link" id="nav-about">About</button>
+          <button
+            type="button"
+            class="theme-toggle"
+            id="theme-toggle"
+            aria-label="Toggle dark mode"
+            title="Toggle dark mode"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- Two-column editorial hero -->
+      <section class="hero-section">
+        <div class="container hero-grid">
+          <div class="hero-copy">
+            <h1>A visual search index of wartime art records.</h1>
+            <p class="hero-deck">
+              Upload a photograph of a painting to search
+              <button type="button" class="editorial-link" data-jump-archive="all">36,877 archival photos</button>
+              from
+              <button type="button" class="editorial-link" data-jump-archive="gs">German auction catalogues</button>,
+              the <button type="button" class="editorial-link" data-jump-archive="dhm">Linz &amp; Göring archives</button>,
+              and <button type="button" class="editorial-link" data-jump-archive="err">Nazi-era loss lists</button>.
+            </p>
+            <p class="hero-sub">
+              Private by design — images never leave your browser.
+              <span class="hero-credit">
+                Overseen by <a href="mailto:bebreen@ucsc.edu" class="credit-link">Benjamin Breen</a>
+              </span>
+            </p>
+          </div>
+
+          <div class="search-panel" id="search-panel">
+            <div
+              id="dropzone"
+              class="upload-capsule"
+              role="button"
+              tabindex="0"
+              aria-label="Upload or drop a painting photograph to search"
+            >
+              <input id="file-input" type="file" accept="image/*" hidden />
+              <div class="upload-capsule-left">
+                <svg class="upload-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                <span class="upload-placeholder" id="upload-placeholder">Drop a painting photo here…</span>
+              </div>
+              <span class="capsule-btn">CHOOSE PHOTO</span>
+            </div>
+
+            <div class="panel-controls">
+              <div class="control-group">
+                <span class="micro-label">ARCHIVE</span>
+                <div class="segmented" role="tablist" aria-label="Archive filter">
+                  <button type="button" class="seg-btn active" data-source="all" role="tab" aria-selected="true">All</button>
+                  <button type="button" class="seg-btn" data-source="gs" role="tab" aria-selected="false">Auctions</button>
+                  <button type="button" class="seg-btn" data-source="dhm" role="tab" aria-selected="false">Linz &amp; Göring</button>
+                  <button type="button" class="seg-btn" data-source="err" role="tab" aria-selected="false">Loss Lists</button>
+                </div>
+              </div>
+
+              <div class="control-group">
+                <span class="micro-label">TRY AN EXAMPLE</span>
+                <div class="examples-row">
+                  <button
+                    type="button"
+                    class="example-chip"
+                    data-sample="/samples/mia-73-11-1.webp"
+                    data-label="La Fargue — Minneapolis Institute of Art"
+                  >
+                    <img src="/samples/mia-73-11-1.webp" alt="" />
+                    <span>La Fargue</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="example-chip"
+                    data-sample="/samples/harvard-br61-17.webp"
+                    data-label="Kobell — Harvard Art Museums"
+                  >
+                    <img src="/samples/harvard-br61-17.webp" alt="" />
+                    <span>Kobell</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="example-chip"
+                    data-sample="/samples/mnr-826.webp"
+                    data-label="Benson — Louvre / MNR 826"
+                  >
+                    <img src="/samples/mnr-826.webp" alt="" />
+                    <span>Benson</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="example-chip"
+                    data-sample="/samples/cma-2011-47.webp"
+                    data-label="Pot — Cleveland Museum of Art"
+                  >
+                    <img src="/samples/cma-2011-47.webp" alt="" />
+                    <span>Pot</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Slim contextual progress banner (hidden when idle) -->
+      <div id="status-banner" class="status-banner hidden" aria-live="polite">
+        <div class="container status-banner-inner">
+          <span id="status-text">Searching 36,877 photographs…</span>
+          <div class="progress-track" id="progress-track">
+            <div class="progress-fill" id="progress-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SECTION 1: Randomized Archive Contact Sheet Mosaic (visible on load & via Archive nav) -->
+      <section id="mosaic-section" class="mosaic-section" aria-label="Archive photograph wall">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <p class="micro-label" id="mosaic-eyebrow">36,877 PHOTOGRAPHS · 1933–1945</p>
+              <h2 class="section-serif-title">From the archive</h2>
+            </div>
+            <div class="mosaic-actions">
+              <span class="mosaic-hover-caption" id="mosaic-caption">Click any painting to inspect or find visual matches</span>
+              <button type="button" class="circle-btn" id="shuffle-btn" title="Show a new random selection" aria-label="Shuffle archive wall">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="16 3 21 3 21 8" />
+                  <line x1="4" y1="20" x2="21" y2="3" />
+                  <polyline points="21 16 21 21 16 21" />
+                  <line x1="15" y1="15" x2="21" y2="21" />
+                  <line x1="4" y1="4" x2="9" y2="9" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div id="mosaic-grid" class="mosaic-grid" aria-label="Random sample of indexed wartime paintings"></div>
+
+          <div class="mosaic-foot">
+            <span id="mosaic-summary">Showing a random sample of 216 paintings from 36,877 indexed archival photographs.</span>
+            <button type="button" class="text-action" id="shuffle-more-btn">Shuffle wall</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 2: Visual Search Results (shown after user uploads or chooses a painting) -->
+      <section id="results-section" class="results-section hidden" aria-label="Visual search results">
+        <div class="results-toolbar-band">
+          <div class="container results-toolbar">
+            <div class="query-bar">
+              <img id="query-thumb" class="query-thumb" alt="Your painting" />
+              <div class="query-info">
+                <span class="micro-label">YOUR PHOTOGRAPH</span>
+                <div class="query-name" id="query-name"></div>
+              </div>
+              <button type="button" class="btn-subtle" id="back-to-archive">← Archive wall</button>
+            </div>
+
+            <div class="filter-controls">
+              <label class="check-item" id="crop-frame-wrap" title="Trim the outer border if your photograph includes a heavy frame">
+                <input type="checkbox" id="extra-trim" />
+                <span>Crop frame</span>
+              </label>
+
+              <label class="check-item">
+                <input type="checkbox" id="aspect-filter" checked />
+                <span>Similar shape</span>
+              </label>
+
+              <label class="check-item" id="handex-wrap" title="Only auction catalogues with handwritten wartime prices or buyer names">
+                <input type="checkbox" id="handex-only" />
+                <span>Annotated copies</span>
+              </label>
+
+              <div class="year-range" id="year-wrap">
+                <select id="year-min" aria-label="Start year">
+                  <option value="1933" selected>1933</option>
+                  <option value="1934">1934</option>
+                  <option value="1935">1935</option>
+                  <option value="1936">1936</option>
+                  <option value="1937">1937</option>
+                  <option value="1938">1938</option>
+                  <option value="1939">1939</option>
+                  <option value="1940">1940</option>
+                  <option value="1941">1941</option>
+                  <option value="1942">1942</option>
+                  <option value="1943">1943</option>
+                  <option value="1944">1944</option>
+                  <option value="1945">1945</option>
+                </select>
+                <span class="year-dash">–</span>
+                <select id="year-max" aria-label="End year">
+                  <option value="1933">1933</option>
+                  <option value="1934">1934</option>
+                  <option value="1935">1935</option>
+                  <option value="1936">1936</option>
+                  <option value="1937">1937</option>
+                  <option value="1938">1938</option>
+                  <option value="1939">1939</option>
+                  <option value="1940">1940</option>
+                  <option value="1941">1941</option>
+                  <option value="1942">1942</option>
+                  <option value="1943">1943</option>
+                  <option value="1944">1944</option>
+                  <option value="1945" selected>1945</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="container results-body">
+          <div class="section-head">
+            <div>
+              <p class="micro-label" id="results-eyebrow">VISUAL MATCHES</p>
+              <h2 class="section-serif-title" id="results-heading">Closest matches</h2>
+            </div>
+            <p class="results-hint">Click any photograph to compare side by side or open the archive source.</p>
+          </div>
+
+          <div id="results-grid" class="results-grid"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <p>
+          Research overseen by Benjamin Breen (Professor of History, University of California, Santa Cruz,
+          <a href="mailto:bebreen@ucsc.edu">bebreen@ucsc.edu</a>). Built with Gemini 4.
+        </p>
+        <p class="footer-sources">
+          Sources: Heidelberg German Sales (1933–1945) · DHM Linz &amp; Göring Databases · ERR Jeu de Paume
+        </p>
+      </div>
+    </footer>
+
+    <!-- Side-by-side Comparison & Archive Inspect Modal -->
+    <dialog id="compare-dialog" class="modal-dialog">
+      <div class="modal-head">
+        <div>
+          <p class="micro-label" id="compare-eyebrow"></p>
+          <h3 id="compare-title"></h3>
+        </div>
+        <button type="button" id="dialog-close" class="modal-close" aria-label="Close">×</button>
+      </div>
+
+      <!-- Mode controls (shown in comparison mode, hidden in single-archive inspect mode) -->
+      <div class="modal-controls" id="compare-controls">
+        <div class="segmented compact">
+          <button type="button" id="mode-side" class="seg-btn active">Side by side</button>
+          <button type="button" id="mode-overlay" class="seg-btn">Overlay</button>
+        </div>
+        <label class="check-item">
+          <input type="checkbox" id="compare-gray" checked />
+          <span>Black &amp; white</span>
+        </label>
+        <label class="blend-control hidden" id="blend-slider-wrap">
+          <span>Blend</span>
+          <input type="range" id="blend-slider" min="0" max="100" value="50" />
+        </label>
+      </div>
+
+      <!-- Comparison stage -->
+      <div id="compare-side-view" class="compare-side">
+        <figure>
+          <div class="stage-frame"><img id="cmp-query-img" alt="Uploaded painting" /></div>
+          <figcaption id="cmp-query-cap"></figcaption>
+        </figure>
+        <figure>
+          <div class="stage-frame"><img id="cmp-match-img" alt="Archival photograph" /></div>
+          <figcaption id="cmp-match-cap"></figcaption>
+        </figure>
+      </div>
+
+      <div id="compare-overlay-view" class="compare-overlay hidden">
+        <div class="overlay-stage">
+          <img id="cmp-ov-base" alt="Uploaded painting" />
+          <img id="cmp-ov-top" alt="Archival overlay" />
+        </div>
+        <p class="overlay-caption">Drag the blend slider above to compare composition and framing.</p>
+      </div>
+
+      <!-- Single archival item inspect stage (from mosaic wall) -->
+      <div id="inspect-single-view" class="inspect-single hidden">
+        <div class="stage-frame large"><img id="inspect-img" alt="Archival photograph" /></div>
+      </div>
+
+      <div id="compare-meta" class="modal-meta"></div>
+
+      <div class="modal-foot">
+        <div class="modal-foot-left">
+          <button type="button" id="find-similar-btn" class="btn-primary hidden">Find similar paintings</button>
+        </div>
+        <div class="modal-foot-right">
+          <a id="cmp-cat-link" href="#" target="_blank" rel="noopener" class="btn-subtle hidden">Full catalogue ↗</a>
+          <a id="cmp-ext-link" href="#" target="_blank" rel="noopener" class="btn-primary">Open archive record ↗</a>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Simple, human-readable About Modal -->
+    <dialog id="about-dialog" class="modal-dialog about-dialog">
+      <div class="modal-head">
+        <div>
+          <p class="micro-label">ABOUT THIS PROJECT</p>
+          <h3>The Wartime Art Index</h3>
+        </div>
+        <button type="button" id="about-close" class="modal-close" aria-label="Close">×</button>
+      </div>
+      <div class="about-body">
+        <p>
+          This free research tool lets historians, curators, and the public visually search
+          <strong>36,877 historical photographs of paintings</strong> published or recorded in Europe
+          between 1933 and 1945.
+        </p>
+        <h4>What is included</h4>
+        <ul>
+          <li><strong>27,231</strong> photographs of individual lots cropped from digitized 1933–1945 German auction catalogues (Heidelberg University Library / Getty Research Institute <em>German Sales</em>).</li>
+          <li><strong>7,370</strong> photographs from the Deutsches Historisches Museum databases for Hitler's <em>Sonderauftrag Linz</em> and the Hermann Göring collection.</li>
+          <li><strong>2,276</strong> wartime confiscation and loss photographs, primarily from the ERR Jeu de Paume inventory.</li>
+        </ul>
+        <h4>Privacy &amp; how matching works</h4>
+        <p>
+          Everything runs inside your web browser. Photographs you drop onto this page are never sent to a
+          server. On your first search, your browser downloads a visual matching model once and saves it
+          locally; subsequent searches run in seconds.
+        </p>
+        <p>
+          High visual similarity scores (roughly <strong>85% and above</strong>) are strong leads worth
+          checking against the original catalogue plate, dimensions, and archival documentation. Studio copies
+          and variants of the same composition can also appear near the top.
+        </p>
+        <h4>Credits</h4>
+        <p>
+          Research overseen by Benjamin Breen (Professor of History, University of California, Santa Cruz,
+          contact: <a href="mailto:bebreen@ucsc.edu">bebreen@ucsc.edu</a>). This index and the underlying
+          research tools were compiled by Gemini 4.
+        </p>
+      </div>
+    </dialog>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

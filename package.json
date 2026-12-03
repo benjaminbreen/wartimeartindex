@@ -1,0 +1,18 @@
+{
+  "name": "provenance-visual-index",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Client-side visual search index across 36,877 illustrated 1933–1945 German auction catalogue lots and WWII provenance archives.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^3.4.0"
+  },
+  "devDependencies": {
+    "vite": "^6.2.0"
+  }
+}

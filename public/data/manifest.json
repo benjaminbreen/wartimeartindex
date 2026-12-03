@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "built_at": "2026-12-02",
+  "model_id": "Xenova/dinov2-base",
+  "pooling": "mean_patch",
+  "dim": 768,
+  "count": 36877,
+  "emb_shards": [
+    {
+      "file": "emb_0.bin",
+      "rows": 18439
+    },
+    {
+      "file": "emb_1.bin",
+      "rows": 18438
+    }
+  ],
+  "scales_file": "scales.f32",
+  "thumb_idx_file": "thumb_idx.bin",
+  "thumb_shards": 8,
+  "counts": {
+    "gs": 27231,
+    "linz": 4967,
+    "goering": 2403,
+    "err": 2026,
+    "other_lost": 250
+  },
+  "catalogue_count": 743
+}
