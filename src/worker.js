@@ -1,5 +1,9 @@
 /**
- * Dedicated Web Worker for client-side DINOv2-Base (fp16) inference and int8 cosine search.
+ * Dedicated Web Worker for:
+ *  1) Client-side DINOv2-Base (fp16 on WASM SIMD) visual search across 36,877 wartime artworks
+ *  2) Instant multi-word keyword search over AI visual descriptions, tags, and translated metadata
+ *  3) Object-type, archive, year, and aspect-ratio filtering (auto-hiding placeholder slips)
+ *
  * Runs 100% locally in the user's browser; uploaded images never leave the device.
  */
 
@@ -8,22 +12,63 @@ import { AutoImageProcessor, AutoModel, RawImage, env } from "@huggingface/trans
 env.allowLocalModels = false;
 env.useBrowserCache = true;
 
-const DATA_CACHE = "pvi-data-v2";
+const DATA_CACHE = "pvi-data-v3";
 const INV_127 = 1.0 / 127.0;
+
+const TYPE_LABELS = {
+  painting: "Painting",
+  drawing_print: "Drawing / Print",
+  sculpture: "Sculpture",
+  furniture: "Furniture",
+  ceramics_porcelain: "Ceramics & Porcelain",
+  silver_metalwork: "Silver & Metalwork",
+  textile_tapestry: "Textile & Tapestry",
+  coins_medals: "Coins & Medals",
+  jewelry_miniature: "Jewelry & Miniature",
+  decorative_other: "Decorative Arts",
+  no_artwork_placeholder: "No Artwork Image",
+};
+
+const SUBJECT_LABELS = {
+  portrait: "Portrait",
+  landscape: "Landscape",
+  still_life: "Still life",
+  religious: "Religious",
+  genre_interior: "Genre & interior",
+  marine: "Marine",
+  cityscape: "Cityscape",
+  mythology_history: "Mythology & history",
+  animal: "Animals",
+  decorative_object: "Decorative object",
+  other: "Other",
+};
+
+const DECORATIVE_TYPES = new Set([
+  "ceramics_porcelain",
+  "silver_metalwork",
+  "textile_tapestry",
+  "coins_medals",
+  "jewelry_miniature",
+  "decorative_other",
+]);
 
 let dataBase = "/data";
 let manifest = null;
 let meta = null;
+let enrichment = null; // Optional enrichment.json (visual descriptions + EN translations)
 let embBytes = null; // Int8Array of length N * 768
 let scales = null; // Float32Array of length N
+let searchCorpus = null; // Pre-lowercased concatenated strings for instant keyword search
 let dim = 768;
 let count = 0;
+let placeholderTypeId = -1;
 
 let processor = null;
 let model = null;
 let modelBackend = "wasm";
 let modelReady = false;
 let indexReady = false;
+let metaReady = false;
 
 let lastQueryVec = null;
 let lastQueryAspect = 1.0;
@@ -89,17 +134,89 @@ async function fetchCachedWithProgress(url, onProgress) {
   return out.buffer;
 }
 
-async function loadIndex(base) {
-  if (indexReady) return;
+function buildSearchCorpus() {
+  searchCorpus = new Array(count);
+  const items = meta.items;
+  const cats = meta.cats;
+  const enr = enrichment;
+  const vis = enr ? enr.vis : null;
+  const types = enr ? enr.types : null;
+  const subjects = enr ? enr.subjects : null;
+  const styles = enr ? enr.styles : null;
+  const catsEn = enr ? enr.cats_en : null;
+  const itemsEn = enr ? enr.items_en : null;
+  const itemsEnOff = enr ? enr.items_en_offset : count;
+
+  for (let i = 0; i < count; i++) {
+    const rec = items[i];
+    const src = rec[0];
+    const parts = [];
+
+    if (vis && vis[i]) {
+      const [tId, sId, stId, ti, desc, tagsStr] = vis[i];
+      if (ti) parts.push(ti);
+      if (desc) parts.push(desc);
+      if (tagsStr) parts.push(tagsStr);
+      const tKey = types[tId];
+      if (tKey) parts.push(TYPE_LABELS[tKey] || tKey);
+      const sKey = subjects[sId];
+      if (sKey) parts.push(SUBJECT_LABELS[sKey] || sKey);
+      if (stId && styles[stId]) parts.push(styles[stId]);
+    }
+
+    if (src === 0) {
+      const catIdx = rec[1];
+      const cat = cats[catIdx];
+      parts.push(cat[1], cat[2], String(cat[3] || ""), rec[3] || "");
+      if (catsEn && catsEn[catIdx]) {
+        parts.push(catsEn[catIdx][0], catsEn[catIdx][1], catsEn[catIdx][2]);
+      }
+    } else if (src === 1 || src === 2) {
+      parts.push(rec[1], rec[2], rec[3], rec[4], src === 1 ? "linz" : "goering göring");
+      const ie = itemsEn && i >= itemsEnOff ? itemsEn[i - itemsEnOff] : null;
+      if (ie) parts.push(ie[0], ie[1]);
+    } else {
+      parts.push(rec[1], rec[2], rec[3], "err jeu de paume");
+      const ie = itemsEn && i >= itemsEnOff ? itemsEn[i - itemsEnOff] : null;
+      if (ie) parts.push(ie[0], ie[1]);
+    }
+
+    searchCorpus[i] = parts.filter(Boolean).join(" ").toLowerCase();
+  }
+}
+
+async function loadMetadata(base) {
+  if (metaReady) return;
   dataBase = base.replace(/\/$/, "");
 
-  const manBuf = await fetchCachedWithProgress(`${dataBase}/manifest.json`);
+  const [manBuf, metaBuf, enrBuf] = await Promise.all([
+    fetchCachedWithProgress(`${dataBase}/manifest.json`),
+    fetchCachedWithProgress(`${dataBase}/meta.json`),
+    fetchCachedWithProgress(`${dataBase}/enrichment.json`).catch(() => null),
+  ]);
+
   manifest = JSON.parse(new TextDecoder().decode(manBuf));
+  meta = JSON.parse(new TextDecoder().decode(metaBuf));
+  if (enrBuf) {
+    enrichment = JSON.parse(new TextDecoder().decode(enrBuf));
+    placeholderTypeId = enrichment.types.indexOf("no_artwork_placeholder");
+  }
+
   dim = manifest.dim;
   count = manifest.count;
+  buildSearchCorpus();
+  metaReady = true;
 
-  const metaBuf = await fetchCachedWithProgress(`${dataBase}/meta.json`);
-  meta = JSON.parse(new TextDecoder().decode(metaBuf));
+  post({
+    type: "meta-ready",
+    manifest,
+    typeCounts: enrichment ? enrichment.type_counts : null,
+  });
+}
+
+async function loadIndex(base) {
+  await loadMetadata(base);
+  if (indexReady) return;
 
   const scalesBuf = await fetchCachedWithProgress(`${dataBase}/${manifest.scales_file}`);
   scales = new Float32Array(scalesBuf);
@@ -165,13 +282,7 @@ async function ensureModel() {
 
   processor = await AutoImageProcessor.from_pretrained(modelId);
 
-  // NOTE:
-  // 1) Do NOT use dtype: "q8" for Xenova/dinov2-base — dynamic uint8 quantization
-  //    corrupts DINOv2 ViT patch embeddings.
-  // 2) Do NOT run fp16 activations on WebGPU shader-f16 — half-precision LayerNorm/Attention
-  //    drops cosine similarity ~0.12 (0.91 -> 0.78). Running fp16 weights on WASM SIMD keeps
-  //    the half-size ~173 MB download while evaluating activations in fp32 for exact parity
-  //    with PyTorch facebook/dinov2-base (~0.91 Rank #1 on verified matches).
+  // Use fp16 weights on WASM SIMD (fp32 activations -> exact ~0.91 Rank #1 parity with PyTorch)
   try {
     model = await AutoModel.from_pretrained(modelId, {
       device: "wasm",
@@ -196,7 +307,7 @@ async function embedSingleRaw(rgbaBuf, width, height) {
   const rawImg = new RawImage(new Uint8ClampedArray(rgbaBuf), width, height, 4);
   const inputs = await processor(rawImg.rgb());
   const outputs = await model(inputs);
-  const hidden = outputs.last_hidden_state; // shape [1, 1 + numPatches, 768]
+  const hidden = outputs.last_hidden_state;
   const seqLen = hidden.dims[1];
   const hiddenDim = hidden.dims[2];
   const data = hidden.data;
@@ -234,82 +345,200 @@ function formatPlateLabel(raw) {
     .trim();
 }
 
-function hydrateItem(idx, score = 1.0) {
+function passesCommonFilters(idx, filters) {
   const rec = meta.items[idx];
   const src = rec[0];
+
+  // Auto-hide non-artwork placeholders ("Kein Bild", paper file slips)
+  if (enrichment && placeholderTypeId >= 0) {
+    const tId = enrichment.vis[idx][0];
+    if (tId === placeholderTypeId) return false;
+
+    const objFilter = filters?.objectType || "all";
+    if (objFilter !== "all") {
+      const tKey = enrichment.types[tId];
+      if (objFilter === "decorative") {
+        if (!DECORATIVE_TYPES.has(tKey)) return false;
+      } else if (tKey !== objFilter) {
+        return false;
+      }
+    }
+  }
+
+  const sourceFilter = filters?.source || "all";
+  if (sourceFilter === "gs" && src !== 0) return false;
+  if (sourceFilter === "dhm" && src !== 1 && src !== 2) return false;
+  if (sourceFilter === "err" && src !== 3 && src !== 4) return false;
+
+  const handexOnly = Boolean(filters?.handexOnly);
+  const yearMin = Number(filters?.yearMin || 1933);
+  const yearMax = Number(filters?.yearMax || 1945);
+
+  if (src === 0) {
+    const cat = meta.cats[rec[1]];
+    const yr = cat[3];
+    if (yr && (yr < yearMin || yr > yearMax)) return false;
+    if (handexOnly && !cat[4]) return false;
+  } else if (handexOnly) {
+    return false;
+  }
+
+  return true;
+}
+
+function hydrateItem(idx, score = null) {
+  const rec = meta.items[idx];
+  const src = rec[0];
+
+  // Visual AI enrichment fields
+  let objectType = "";
+  let objectTypeLabel = "";
+  let subject = "";
+  let subjectLabel = "";
+  let styleHint = "";
+  let visTitle = "";
+  let visDesc = "";
+  let tags = [];
+
+  if (enrichment && enrichment.vis && enrichment.vis[idx]) {
+    const [tId, sId, stId, ti, desc, tagsStr] = enrichment.vis[idx];
+    objectType = enrichment.types[tId] || "";
+    objectTypeLabel = TYPE_LABELS[objectType] || "";
+    subject = enrichment.subjects[sId] || "";
+    subjectLabel = SUBJECT_LABELS[subject] || "";
+    styleHint = enrichment.styles[stId] || "";
+    visTitle = ti || "";
+    visDesc = desc || "";
+    tags = tagsStr ? tagsStr.split(", ").filter(Boolean) : [];
+  }
+
   if (src === 0) {
     const [, catIdx, pageNum, plateLabel, aspect100] = rec;
-    const [slug, house, catTitle, year, isHandex] = meta.cats[catIdx];
+    const [slug, houseRaw, catTitleRaw, year, isHandex] = meta.cats[catIdx];
+    const ce = enrichment && enrichment.cats_en ? enrichment.cats_en[catIdx] : null;
+    const houseEn = (ce && ce[0]) || houseRaw || slug;
+    const catTitleEn = (ce && ce[1]) || catTitleRaw || "";
+    const saleDate = (ce && ce[2]) || "";
     const pageUrl = pageNum
       ? `https://digi.ub.uni-heidelberg.de/diglit/${slug}/${pageNum}`
       : `https://digi.ub.uni-heidelberg.de/diglit/${slug}`;
     const plateClean = formatPlateLabel(plateLabel);
+    const saleInfo = [houseEn, saleDate || (year ? String(year) : ""), plateClean, isHandex ? "Annotated copy" : ""]
+      .filter(Boolean)
+      .join(" · ");
+
     return {
       idx,
       score,
       src,
-      archiveName: "German Sales Catalogue",
       sourceLabel: year ? `German Sales · ${year}` : "German Sales · 1933–45",
-      title: house || catTitle || slug,
-      subtitle: catTitle || "",
+      title: visTitle || houseEn,
+      house: houseEn,
+      saleDate,
+      subtitle: saleInfo,
+      catalogueEn: catTitleEn,
+      originalTitle: `${houseRaw} — ${catTitleRaw}`,
+      originalProv: "",
+      provenanceEn: "",
       detail: [plateClean, isHandex ? "Annotated copy" : ""].filter(Boolean).join(" · "),
       year,
       isHandex: Boolean(isHandex),
       aspect: aspect100 / 100,
       url: pageUrl,
       catUrl: `https://digi.ub.uni-heidelberg.de/diglit/${slug}`,
+      objectType,
+      objectTypeLabel,
+      subject,
+      subjectLabel,
+      styleHint,
+      visTitle,
+      visDesc,
+      tags,
     };
   }
+
+  const ie =
+    enrichment && enrichment.items_en && idx >= enrichment.items_en_offset
+      ? enrichment.items_en[idx - enrichment.items_en_offset]
+      : null;
+
   if (src === 1 || src === 2) {
-    const [, code, acc, title, prov, dims, aspect100] = rec;
+    const [, code, acc, titleRaw, provRaw, dims, aspect100] = rec;
     const isLinz = src === 1;
     const url = isLinz
       ? `https://www.dhm.de/datenbank/linzdbv2/queryresult.php?single_obj=${encodeURIComponent(code)}`
       : `https://www.dhm.de/datenbank/goering/dhm_goering.php?seite=5&fld_0=${encodeURIComponent(code)}`;
+    const titleEn = (ie && ie[0]) || titleRaw || acc;
+    const provEn = (ie && ie[1]) || provRaw || "";
     return {
       idx,
       score,
       src,
-      archiveName: isLinz ? "Linz Collection (DHM)" : "Göring Collection (DHM)",
       sourceLabel: isLinz ? `Linz Collection · ${acc}` : `Göring Collection · ${code}`,
-      title: title || acc,
-      subtitle: prov || "",
+      title: titleEn,
+      house: isLinz ? "Sonderauftrag Linz (DHM)" : "Hermann Göring Collection (DHM)",
+      saleDate: "",
+      subtitle: provEn || visDesc,
+      catalogueEn: "",
+      originalTitle: titleRaw,
+      originalProv: provRaw,
+      provenanceEn: provEn,
       detail: dims ? `Size: ${dims}` : "",
       year: 0,
       isHandex: false,
       aspect: aspect100 / 100,
       url,
       catUrl: "",
+      objectType,
+      objectTypeLabel,
+      subject,
+      subjectLabel,
+      styleHint,
+      visTitle,
+      visDesc,
+      tags,
     };
   }
-  const [, inv, title, note, url, aspect100] = rec;
+
+  const [, inv, titleRaw, noteRaw, url, aspect100] = rec;
+  const titleEn = (ie && ie[0]) || titleRaw || inv;
+  const provEn = (ie && ie[1]) || noteRaw || "";
   return {
     idx,
     score,
     src,
-    archiveName: src === 3 ? "ERR Jeu de Paume" : "Wartime Loss Archive",
     sourceLabel: src === 3 ? `ERR Archive · ${inv}` : "Wartime Loss List",
-    title: title || inv,
-    subtitle: note || "",
+    title: titleEn,
+    house: src === 3 ? "ERR Jeu de Paume Database" : "Wartime Loss Archive",
+    saleDate: "",
+    subtitle: provEn || visDesc,
+    catalogueEn: "",
+    originalTitle: titleRaw,
+    originalProv: noteRaw,
+    provenanceEn: provEn,
     detail: src === 3 ? `Record ${inv}` : "",
     year: 0,
     isHandex: false,
     aspect: aspect100 / 100,
     url: url || "",
     catUrl: "",
+    objectType,
+    objectTypeLabel,
+    subject,
+    subjectLabel,
+    styleHint,
+    visTitle,
+    visDesc,
+    tags,
   };
 }
 
-function runSearch(filters, excludeIdx = -1) {
+function runVisualSearch(filters, excludeIdx = -1) {
   if (!indexReady || !lastQueryVec) return;
 
   const t0 = performance.now();
   const q = lastQueryVec;
-  const sourceFilter = filters?.source || "all";
   const aspectFilter = filters?.aspectFilter !== false;
-  const handexOnly = Boolean(filters?.handexOnly);
-  const yearMin = Number(filters?.yearMin || 1933);
-  const yearMax = Number(filters?.yearMax || 1945);
   const topK = Number(filters?.topK || 24);
   const qAsp = lastQueryAspect || 1.0;
 
@@ -321,29 +550,15 @@ function runSearch(filters, excludeIdx = -1) {
   let scanned = 0;
 
   const items = meta.items;
-  const cats = meta.cats;
   const emb = embBytes;
   const sc = scales;
 
   for (let i = 0; i < count; i++) {
     if (i === excludeIdx) continue;
-    const rec = items[i];
-    const src = rec[0];
-
-    if (sourceFilter === "gs" && src !== 0) continue;
-    if (sourceFilter === "dhm" && src !== 1 && src !== 2) continue;
-    if (sourceFilter === "err" && src !== 3 && src !== 4) continue;
-
-    if (src === 0) {
-      const cat = cats[rec[1]];
-      const yr = cat[3];
-      if (yr && (yr < yearMin || yr > yearMax)) continue;
-      if (handexOnly && !cat[4]) continue;
-    } else if (handexOnly) {
-      continue;
-    }
+    if (!passesCommonFilters(i, filters)) continue;
 
     if (aspectFilter) {
+      const rec = items[i];
       const itemAsp = rec[rec.length - 1] * 0.01;
       const ratio = qAsp > itemAsp ? qAsp / itemAsp : itemAsp / qAsp;
       if (ratio > 1.75) continue;
@@ -390,10 +605,79 @@ function runSearch(filters, excludeIdx = -1) {
 
   post({
     type: "results",
+    mode: "visual",
     results,
+    totalMatches: scanned,
     scanned,
     elapsedMs,
     backend: modelBackend,
+  });
+}
+
+function runKeywordSearch(query, filters) {
+  if (!metaReady || !searchCorpus) return;
+
+  const t0 = performance.now();
+  const terms = String(query || "")
+    .toLowerCase()
+    .trim()
+    .split(/\s+/)
+    .filter((t) => t.length >= 2);
+
+  if (!terms.length) {
+    post({ type: "results", mode: "keyword", query: "", results: [], totalMatches: 0, scanned: 0, elapsedMs: 0 });
+    return;
+  }
+
+  const limit = Number(filters?.limit || 48);
+  const vis = enrichment ? enrichment.vis : null;
+  const matched = [];
+  let totalMatches = 0;
+
+  for (let i = 0; i < count; i++) {
+    if (!passesCommonFilters(i, filters)) continue;
+    const text = searchCorpus[i];
+    let ok = true;
+    for (let t = 0; t < terms.length; t++) {
+      if (text.indexOf(terms[t]) === -1) {
+        ok = false;
+        break;
+      }
+    }
+    if (!ok) continue;
+
+    totalMatches++;
+    // Rank exact title/tag hits above body/catalogue hits
+    let rankScore = 1;
+    if (vis && vis[i]) {
+      const tiLow = (vis[i][3] || "").toLowerCase();
+      const tgLow = (vis[i][5] || "").toLowerCase();
+      const dLow = (vis[i][4] || "").toLowerCase();
+      for (let t = 0; t < terms.length; t++) {
+        const term = terms[t];
+        if (tiLow.includes(term)) rankScore += 5;
+        if (tgLow.includes(term)) rankScore += 4;
+        if (dLow.includes(term)) rankScore += 2;
+      }
+    }
+    // Slight boost for DHM/ERR records when artist/provenance matches directly
+    if (meta.items[i][0] !== 0) rankScore += 0.5;
+    matched.push([i, rankScore]);
+  }
+
+  matched.sort((a, b) => b[1] - a[1]);
+  const topSlice = matched.slice(0, limit);
+  const results = topSlice.map(([idx]) => hydrateItem(idx, null));
+  const elapsedMs = Math.round(performance.now() - t0);
+
+  post({
+    type: "results",
+    mode: "keyword",
+    query,
+    results,
+    totalMatches,
+    scanned: count,
+    elapsedMs,
   });
 }
 
@@ -403,16 +687,14 @@ self.onmessage = async (e) => {
     if (msg.type === "init") {
       await loadIndex(msg.dataBase || "/data");
     } else if (msg.type === "get-item") {
-      if (!indexReady) {
-        await loadIndex(msg.dataBase || "/data");
-      }
-      const item = hydrateItem(msg.idx, 1.0);
+      await loadMetadata(msg.dataBase || "/data");
+      const item = hydrateItem(msg.idx, null);
       post({ type: "item-detail", reqId: msg.reqId, item });
+    } else if (msg.type === "keyword-search") {
+      await loadMetadata(msg.dataBase || "/data");
+      runKeywordSearch(msg.query, msg.filters);
     } else if (msg.type === "search-by-idx") {
-      // Instant zero-model visual search using an existing archive painting's precomputed vector
-      if (!indexReady) {
-        await loadIndex(msg.dataBase || "/data");
-      }
+      await loadIndex(msg.dataBase || "/data");
       const idx = msg.idx;
       const base = idx * 768;
       const s = scales[idx] * INV_127;
@@ -430,14 +712,12 @@ self.onmessage = async (e) => {
       const rec = meta.items[idx];
       lastQueryAspect = rec[rec.length - 1] * 0.01;
       post({ type: "embedded", embedMs: 0, backend: "indexed" });
-      runSearch(msg.filters, idx);
+      runVisualSearch(msg.filters, idx);
     } else if (msg.type === "embed-and-search") {
-      if (!indexReady) {
-        await loadIndex(msg.dataBase || "/data");
-      }
+      await loadIndex(msg.dataBase || "/data");
       await ensureModel();
 
-      post({ type: "status", stage: "embed", text: "Analyzing painting photograph…", pct: 70 });
+      post({ type: "status", stage: "embed", text: "Analyzing photograph…", pct: 70 });
       const tEmbed = performance.now();
       const vOuter = await embedSingleRaw(msg.outerRgba, msg.outerW, msg.outerH);
       const vInner = await embedSingleRaw(msg.innerRgba, msg.innerW, msg.innerH);
@@ -459,9 +739,14 @@ self.onmessage = async (e) => {
       const embedMs = Math.round(performance.now() - tEmbed);
 
       post({ type: "embedded", embedMs, backend: modelBackend });
-      runSearch(msg.filters);
+      runVisualSearch(msg.filters);
     } else if (msg.type === "filter") {
-      runSearch(msg.filters, msg.excludeIdx ?? -1);
+      if (msg.mode === "keyword") {
+        await loadMetadata(msg.dataBase || "/data");
+        runKeywordSearch(msg.query, msg.filters);
+      } else {
+        runVisualSearch(msg.filters, msg.excludeIdx ?? -1);
+      }
     }
   } catch (err) {
     post({

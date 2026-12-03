@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>The Wartime Art Index — Visual Search of 1933–1945 Provenance Archives</title>
+    <title>The Wartime Art Index — Visual &amp; Keyword Search of 1933–1945 Provenance Archives</title>
     <meta
       name="description"
-      content="Upload a photograph of a painting to visually search 36,877 photographs from 1933–1945 German auction catalogues, the Linz and Göring archives, and Nazi-era loss lists."
+      content="Search 36,877 wartime photographs from 1933–1945 German auction catalogues, the Linz and Göring archives, and Nazi-era loss lists by keyword or by uploading a photo."
     />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -40,7 +40,7 @@
           <div class="hero-copy">
             <h1>A visual search index of wartime art records.</h1>
             <p class="hero-deck">
-              Upload a photograph of a painting to search
+              Search by keyword or upload a photograph to explore
               <button type="button" class="editorial-link" data-jump-archive="all">36,877 archival photos</button>
               from
               <button type="button" class="editorial-link" data-jump-archive="gs">German auction catalogues</button>,
@@ -56,23 +56,26 @@
           </div>
 
           <div class="search-panel" id="search-panel">
-            <div
-              id="dropzone"
-              class="upload-capsule"
-              role="button"
-              tabindex="0"
-              aria-label="Upload or drop a painting photograph to search"
-            >
+            <!-- Dual-mode pill search capsule: type keywords OR drop/choose a photograph -->
+            <form id="search-form" class="upload-capsule" autocomplete="off">
               <input id="file-input" type="file" accept="image/*" hidden />
               <div class="upload-capsule-left">
-                <svg class="upload-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <svg class="upload-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="11" cy="11" r="8" />
                   <line x1="21" y1="21" x2="16.65" y2="16.65" />
                 </svg>
-                <span class="upload-placeholder" id="upload-placeholder">Drop a painting photo here…</span>
+                <input
+                  id="keyword-input"
+                  type="search"
+                  class="keyword-input"
+                  placeholder="Search a subject, style, or drop a photo…"
+                  aria-label="Search artworks by keyword"
+                />
               </div>
-              <span class="capsule-btn">CHOOSE PHOTO</span>
-            </div>
+              <div class="capsule-actions">
+                <button type="button" id="choose-photo-btn" class="capsule-btn">CHOOSE PHOTO</button>
+              </div>
+            </form>
 
             <div class="panel-controls">
               <div class="control-group">
@@ -86,7 +89,18 @@
               </div>
 
               <div class="control-group">
-                <span class="micro-label">TRY AN EXAMPLE</span>
+                <span class="micro-label">OBJECT TYPE</span>
+                <div class="segmented" role="tablist" aria-label="Object type filter">
+                  <button type="button" class="seg-btn active" data-objtype="all" role="tab" aria-selected="true">All</button>
+                  <button type="button" class="seg-btn" data-objtype="painting" role="tab" aria-selected="false">Paintings</button>
+                  <button type="button" class="seg-btn" data-objtype="furniture" role="tab" aria-selected="false">Furniture</button>
+                  <button type="button" class="seg-btn" data-objtype="sculpture" role="tab" aria-selected="false">Sculpture</button>
+                  <button type="button" class="seg-btn" data-objtype="decorative" role="tab" aria-selected="false">Decorative</button>
+                </div>
+              </div>
+
+              <div class="control-group">
+                <span class="micro-label">TRY A VISUAL MATCH</span>
                 <div class="examples-row">
                   <button
                     type="button"
@@ -134,7 +148,7 @@
       <!-- Slim contextual progress banner (hidden when idle) -->
       <div id="status-banner" class="status-banner hidden" aria-live="polite">
         <div class="container status-banner-inner">
-          <span id="status-text">Searching 36,877 photographs…</span>
+          <span id="status-text">Searching wartime photographs…</span>
           <div class="progress-track" id="progress-track">
             <div class="progress-fill" id="progress-fill"></div>
           </div>
@@ -150,7 +164,7 @@
               <h2 class="section-serif-title">From the archive</h2>
             </div>
             <div class="mosaic-actions">
-              <span class="mosaic-hover-caption" id="mosaic-caption">Click any painting to inspect or find visual matches</span>
+              <span class="mosaic-hover-caption" id="mosaic-caption">Click any object to read its visual analysis or find similar works</span>
               <button type="button" class="circle-btn" id="shuffle-btn" title="Show a new random selection" aria-label="Shuffle archive wall">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <polyline points="16 3 21 3 21 8" />
@@ -163,35 +177,35 @@
             </div>
           </div>
 
-          <div id="mosaic-grid" class="mosaic-grid" aria-label="Random sample of indexed wartime paintings"></div>
+          <div id="mosaic-grid" class="mosaic-grid" aria-label="Random sample of indexed wartime artworks"></div>
 
           <div class="mosaic-foot">
-            <span id="mosaic-summary">Showing a random sample of 216 paintings from 36,877 indexed archival photographs.</span>
+            <span id="mosaic-summary">Showing a random selection from 36,877 indexed archival photographs.</span>
             <button type="button" class="text-action" id="shuffle-more-btn">Shuffle wall</button>
           </div>
         </div>
       </section>
 
-      <!-- SECTION 2: Visual Search Results (shown after user uploads or chooses a painting) -->
-      <section id="results-section" class="results-section hidden" aria-label="Visual search results">
+      <!-- SECTION 2: Visual & Keyword Search Results -->
+      <section id="results-section" class="results-section hidden" aria-label="Search results">
         <div class="results-toolbar-band">
           <div class="container results-toolbar">
             <div class="query-bar">
-              <img id="query-thumb" class="query-thumb" alt="Your painting" />
+              <img id="query-thumb" class="query-thumb hidden" alt="Your photograph" />
               <div class="query-info">
-                <span class="micro-label">YOUR PHOTOGRAPH</span>
+                <span class="micro-label" id="query-kicker">SEARCH</span>
                 <div class="query-name" id="query-name"></div>
               </div>
               <button type="button" class="btn-subtle" id="back-to-archive">← Archive wall</button>
             </div>
 
             <div class="filter-controls">
-              <label class="check-item" id="crop-frame-wrap" title="Trim the outer border if your photograph includes a heavy frame">
+              <label class="check-item hidden" id="crop-frame-wrap" title="Trim the outer border if your photograph includes a heavy frame">
                 <input type="checkbox" id="extra-trim" />
                 <span>Crop frame</span>
               </label>
 
-              <label class="check-item">
+              <label class="check-item hidden" id="aspect-wrap">
                 <input type="checkbox" id="aspect-filter" checked />
                 <span>Similar shape</span>
               </label>
@@ -241,10 +255,10 @@
         <div class="container results-body">
           <div class="section-head">
             <div>
-              <p class="micro-label" id="results-eyebrow">VISUAL MATCHES</p>
+              <p class="micro-label" id="results-eyebrow">RESULTS</p>
               <h2 class="section-serif-title" id="results-heading">Closest matches</h2>
             </div>
-            <p class="results-hint">Click any photograph to compare side by side or open the archive source.</p>
+            <p class="results-hint" id="results-hint">Click any photograph to inspect details or open the original archive source.</p>
           </div>
 
           <div id="results-grid" class="results-grid"></div>
@@ -264,7 +278,7 @@
       </div>
     </footer>
 
-    <!-- Side-by-side Comparison & Archive Inspect Modal -->
+    <!-- Sidewalk-Archive-style Record Inspector & Visual Comparison Modal -->
     <dialog id="compare-dialog" class="modal-dialog">
       <div class="modal-head">
         <div>
@@ -274,7 +288,7 @@
         <button type="button" id="dialog-close" class="modal-close" aria-label="Close">×</button>
       </div>
 
-      <!-- Mode controls (shown in comparison mode, hidden in single-archive inspect mode) -->
+      <!-- Visual comparison controls (shown when comparing against an uploaded photo) -->
       <div class="modal-controls" id="compare-controls">
         <div class="segmented compact">
           <button type="button" id="mode-side" class="seg-btn active">Side by side</button>
@@ -290,7 +304,7 @@
         </label>
       </div>
 
-      <!-- Comparison stage -->
+      <!-- Mode A: Visual comparison (Side-by-side / Overlay) -->
       <div id="compare-side-view" class="compare-side">
         <figure>
           <div class="stage-frame"><img id="cmp-query-img" alt="Uploaded painting" /></div>
@@ -310,16 +324,20 @@
         <p class="overlay-caption">Drag the blend slider above to compare composition and framing.</p>
       </div>
 
-      <!-- Single archival item inspect stage (from mosaic wall) -->
-      <div id="inspect-single-view" class="inspect-single hidden">
-        <div class="stage-frame large"><img id="inspect-img" alt="Archival photograph" /></div>
+      <!-- Mode B: Sidewalk-Archive-style Split Inspector (photograph left, AI visual analysis + archive citation right) -->
+      <div id="inspect-split-view" class="inspect-split hidden">
+        <div class="inspect-media">
+          <div class="stage-frame large"><img id="inspect-img" alt="Archival photograph" /></div>
+        </div>
+        <div class="inspect-rail" id="inspect-rail"></div>
       </div>
 
+      <!-- Analysis + Archive Metadata (shown below comparison in Compare mode) -->
       <div id="compare-meta" class="modal-meta"></div>
 
       <div class="modal-foot">
         <div class="modal-foot-left">
-          <button type="button" id="find-similar-btn" class="btn-primary hidden">Find similar paintings</button>
+          <button type="button" id="find-similar-btn" class="btn-primary hidden">Find visually similar</button>
         </div>
         <div class="modal-foot-right">
           <a id="cmp-cat-link" href="#" target="_blank" rel="noopener" class="btn-subtle hidden">Full catalogue ↗</a>
@@ -328,7 +346,7 @@
       </div>
     </dialog>
 
-    <!-- Simple, human-readable About Modal -->
+    <!-- Plain-English About Modal -->
     <dialog id="about-dialog" class="modal-dialog about-dialog">
       <div class="modal-head">
         <div>
@@ -339,26 +357,30 @@
       </div>
       <div class="about-body">
         <p>
-          This free research tool lets historians, curators, and the public visually search
-          <strong>36,877 historical photographs of paintings</strong> published or recorded in Europe
-          between 1933 and 1945.
+          This free research tool lets historians, curators, and the public search
+          <strong>36,877 historical photographs</strong> recorded in Europe between 1933 and 1945—either
+          by uploading a photograph of a painting or by searching English visual descriptions, object types,
+          and archival citations.
         </p>
         <h4>What is included</h4>
         <ul>
-          <li><strong>27,231</strong> photographs of individual lots cropped from digitized 1933–1945 German auction catalogues (Heidelberg University Library / Getty Research Institute <em>German Sales</em>).</li>
+          <li><strong>27,231</strong> individual lot photographs cropped from 743 digitized 1933–1945 German auction catalogues (Heidelberg University Library / Getty Research Institute <em>German Sales</em>).</li>
           <li><strong>7,370</strong> photographs from the Deutsches Historisches Museum databases for Hitler's <em>Sonderauftrag Linz</em> and the Hermann Göring collection.</li>
           <li><strong>2,276</strong> wartime confiscation and loss photographs, primarily from the ERR Jeu de Paume inventory.</li>
         </ul>
-        <h4>Privacy &amp; how matching works</h4>
+        <h4>AI visual descriptions &amp; translations</h4>
         <p>
-          Everything runs inside your web browser. Photographs you drop onto this page are never sent to a
-          server. On your first search, your browser downloads a visual matching model once and saves it
-          locally; subsequent searches run in seconds.
+          Every photograph has been given a concise, purely visual English description, object category, and
+          broad style estimate using OpenAI's <code>gpt-6-luna</code>, and German/French catalogue headers and
+          provenance notes have been translated into English. AI descriptions are always separated from the
+          original archival citations (which remain viewable verbatim in every record). Placeholder cards
+          such as “Kein Bild” boxes and paper file slips are filtered out automatically.
         </p>
+        <h4>Privacy &amp; visual matching</h4>
         <p>
-          High visual similarity scores (roughly <strong>85% and above</strong>) are strong leads worth
-          checking against the original catalogue plate, dimensions, and archival documentation. Studio copies
-          and variants of the same composition can also appear near the top.
+          Visual matching runs locally inside your web browser—photographs you drop onto this page are never
+          uploaded to a server. High similarity scores (roughly <strong>85% and above</strong>) are strong
+          leads worth checking against the original catalogue plate, dimensions, and provenance archive.
         </p>
         <h4>Credits</h4>
         <p>

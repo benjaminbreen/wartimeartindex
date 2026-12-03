@@ -2,6 +2,14 @@ import { ThumbnailStore } from "./thumbs.js";
 
 const DATA_BASE = (import.meta.env.VITE_DATA_BASE_URL || "/data").replace(/\/$/, "");
 const MOSAIC_DISPLAY_COUNT = 216;
+const DECORATIVE_TYPE_NAMES = new Set([
+  "ceramics_porcelain",
+  "silver_metalwork",
+  "textile_tapestry",
+  "coins_medals",
+  "jewelry_miniature",
+  "decorative_other",
+]);
 
 const thumbs = new ThumbnailStore(DATA_BASE);
 const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
@@ -14,10 +22,12 @@ const navAbout = document.getElementById("nav-about");
 const themeToggle = document.getElementById("theme-toggle");
 
 // Hero & Search Panel
-const dropzone = document.getElementById("dropzone");
+const searchForm = document.getElementById("search-form");
+const keywordInput = document.getElementById("keyword-input");
+const choosePhotoBtn = document.getElementById("choose-photo-btn");
 const fileInput = document.getElementById("file-input");
-const uploadPlaceholder = document.getElementById("upload-placeholder");
 const sourceButtons = document.querySelectorAll(".seg-btn[data-source]");
+const objTypeButtons = document.querySelectorAll(".seg-btn[data-objtype]");
 const exampleChips = document.querySelectorAll(".example-chip");
 const inlineArchiveLinks = document.querySelectorAll("[data-jump-archive]");
 
@@ -38,9 +48,11 @@ const shuffleMoreBtn = document.getElementById("shuffle-more-btn");
 // Results Section
 const resultsSection = document.getElementById("results-section");
 const queryThumb = document.getElementById("query-thumb");
+const queryKicker = document.getElementById("query-kicker");
 const queryNameEl = document.getElementById("query-name");
 const backToArchiveBtn = document.getElementById("back-to-archive");
 const cropFrameWrap = document.getElementById("crop-frame-wrap");
+const aspectWrap = document.getElementById("aspect-wrap");
 const extraTrimCheckbox = document.getElementById("extra-trim");
 const aspectFilterEl = document.getElementById("aspect-filter");
 const handexOnlyEl = document.getElementById("handex-only");
@@ -50,6 +62,7 @@ const yearMinEl = document.getElementById("year-min");
 const yearMaxEl = document.getElementById("year-max");
 const resultsEyebrow = document.getElementById("results-eyebrow");
 const resultsHeading = document.getElementById("results-heading");
+const resultsHint = document.getElementById("results-hint");
 const resultsGrid = document.getElementById("results-grid");
 
 // Compare / Inspect Modal
@@ -65,8 +78,9 @@ const blendSliderWrap = document.getElementById("blend-slider-wrap");
 const blendSlider = document.getElementById("blend-slider");
 const compareSideView = document.getElementById("compare-side-view");
 const compareOverlayView = document.getElementById("compare-overlay-view");
-const inspectSingleView = document.getElementById("inspect-single-view");
+const inspectSplitView = document.getElementById("inspect-split-view");
 const inspectImg = document.getElementById("inspect-img");
+const inspectRail = document.getElementById("inspect-rail");
 const cmpQueryImg = document.getElementById("cmp-query-img");
 const cmpMatchImg = document.getElementById("cmp-match-img");
 const cmpQueryCap = document.getElementById("cmp-query-cap");
@@ -83,26 +97,28 @@ const aboutDialog = document.getElementById("about-dialog");
 const aboutClose = document.getElementById("about-close");
 
 // App State
+let currentMode = "archive"; // 'archive' | 'visual' | 'keyword'
 let currentSource = "all";
+let currentObjType = "all";
+let currentKeyword = "";
 let currentImageBitmap = null;
 let currentQueryUrl = null;
 let currentQueryLabel = "";
-let currentQueryIdx = -1; // >= 0 when searching from an existing archive painting
+let currentQueryIdx = -1;
 let currentRenderToken = 0;
-let indexReady = false;
 let totalRecords = 36877;
 
-// Mosaic Pool State (loaded in one single ~750 KB fetch)
-let mosaicTiles = []; // Array of { idx, src, label, url }
+let mosaicTypes = [];
+let mosaicTiles = [];
 let pendingItemRequests = new Map();
 let nextReqId = 1;
 let activeInspectItem = null;
 let activeInspectThumbUrl = "";
+let keywordDebounce = null;
 
 // Theme persistence
 (function initTheme() {
-  const saved = localStorage.getItem("wartime-art-theme");
-  if (saved === "dark") {
+  if (localStorage.getItem("wartime-art-theme") === "dark") {
     document.documentElement.classList.add("dark");
   }
 })();
@@ -138,11 +154,13 @@ function escapeHtml(s) {
 function getFilters() {
   return {
     source: currentSource,
+    objectType: currentObjType,
     aspectFilter: aspectFilterEl.checked,
     handexOnly: handexOnlyEl.checked,
     yearMin: Number(yearMinEl.value),
     yearMax: Number(yearMaxEl.value),
     topK: 24,
+    limit: 48,
   };
 }
 
@@ -150,6 +168,32 @@ function updateFilterVisibility() {
   const showGs = currentSource === "all" || currentSource === "gs";
   handexWrap.classList.toggle("hidden", !showGs);
   yearWrap.classList.toggle("hidden", !showGs);
+  const isVisual = currentMode === "visual";
+  aspectWrap.classList.toggle("hidden", !isVisual);
+  cropFrameWrap.classList.toggle("hidden", !(isVisual && currentImageBitmap));
+}
+
+function triggerRefilter() {
+  updateFilterVisibility();
+  if (currentMode === "keyword" && currentKeyword.trim()) {
+    worker.postMessage({
+      type: "filter",
+      mode: "keyword",
+      query: currentKeyword,
+      dataBase: DATA_BASE,
+      filters: getFilters(),
+    });
+  } else if (currentMode === "visual") {
+    worker.postMessage({
+      type: "filter",
+      mode: "visual",
+      dataBase: DATA_BASE,
+      filters: getFilters(),
+      excludeIdx: currentQueryIdx,
+    });
+  } else if (mosaicTiles.length) {
+    renderMosaicWall(false);
+  }
 }
 
 function setActiveSource(source) {
@@ -159,26 +203,35 @@ function setActiveSource(source) {
     b.classList.toggle("active", on);
     b.setAttribute("aria-selected", String(on));
   });
-  updateFilterVisibility();
-  if (!resultsSection.classList.contains("hidden")) {
-    worker.postMessage({ type: "filter", filters: getFilters(), excludeIdx: currentQueryIdx });
-  } else if (mosaicTiles.length) {
-    renderMosaicWall(false);
-  }
+  triggerRefilter();
+}
+
+function setActiveObjType(objType) {
+  currentObjType = objType;
+  objTypeButtons.forEach((b) => {
+    const on = b.dataset.objtype === objType;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", String(on));
+  });
+  triggerRefilter();
 }
 
 function showArchiveWall() {
+  currentMode = "archive";
   resultsSection.classList.add("hidden");
   mosaicSection.classList.remove("hidden");
   navArchive.classList.add("active");
   navSearch.classList.remove("active");
+  if (mosaicTiles.length) renderMosaicWall(false);
 }
 
-function showResultsView() {
+function showResultsView(mode) {
+  currentMode = mode;
   mosaicSection.classList.add("hidden");
   resultsSection.classList.remove("hidden");
   navSearch.classList.add("active");
   navArchive.classList.remove("active");
+  updateFilterVisibility();
 }
 
 /* ---------------- Instant Archive Mosaic Wall ---------------- */
@@ -192,12 +245,22 @@ async function loadMosaicWall() {
     if (!metaRes.ok || !binRes.ok) return;
     const metaJson = await metaRes.json();
     const buf = await binRes.arrayBuffer();
+    mosaicTypes = metaJson.types || [];
 
-    mosaicTiles = metaJson.tiles.map(([idx, offset, length, src, label]) => {
+    mosaicTiles = metaJson.tiles.map((row) => {
+      // Support both enriched 6-tuple [idx, off, len, src, typeId, label] and legacy 5-tuple
+      const hasType = row.length >= 6;
+      const idx = row[0];
+      const offset = row[1];
+      const length = row[2];
+      const src = row[3];
+      const typeName = hasType ? mosaicTypes[row[4]] || "" : "";
+      const label = hasType ? row[5] : row[4];
       const blob = new Blob([buf.slice(offset, offset + length)], { type: "image/webp" });
       return {
         idx,
         src,
+        typeName,
         label,
         url: URL.createObjectURL(blob),
       };
@@ -205,21 +268,32 @@ async function loadMosaicWall() {
 
     renderMosaicWall(true);
   } catch {
-    // Mosaic is progressive enhancement; fail silently if missing
+    // Progressive enhancement
   }
 }
 
 function filterMosaicPool() {
-  if (currentSource === "all") return mosaicTiles;
-  if (currentSource === "gs") return mosaicTiles.filter((t) => t.src === 0);
-  if (currentSource === "dhm") return mosaicTiles.filter((t) => t.src === 1 || t.src === 2);
-  if (currentSource === "err") return mosaicTiles.filter((t) => t.src === 3 || t.src === 4);
-  return mosaicTiles;
+  return mosaicTiles.filter((t) => {
+    if (currentSource === "gs" && t.src !== 0) return false;
+    if (currentSource === "dhm" && t.src !== 1 && t.src !== 2) return false;
+    if (currentSource === "err" && t.src !== 3 && t.src !== 4) return false;
+    if (currentObjType !== "all" && t.typeName) {
+      if (currentObjType === "decorative") {
+        if (!DECORATIVE_TYPE_NAMES.has(t.typeName)) return false;
+      } else if (t.typeName !== currentObjType) {
+        return false;
+      }
+    }
+    return true;
+  });
 }
 
 function renderMosaicWall(shuffle = true) {
   const pool = filterMosaicPool().slice();
-  if (!pool.length) return;
+  if (!pool.length) {
+    mosaicGrid.innerHTML = `<p style="grid-column:1/-1;color:var(--muted)">No wall samples match this filter combination.</p>`;
+    return;
+  }
 
   if (shuffle) {
     for (let i = pool.length - 1; i > 0; i--) {
@@ -257,15 +331,16 @@ function renderMosaicWall(shuffle = true) {
 
   mosaicGrid.innerHTML = "";
   mosaicGrid.appendChild(frag);
-  mosaicCaption.textContent = "Click any painting to inspect or find visual matches";
+  mosaicCaption.textContent = "Click any object to read its visual analysis or find similar works";
 
   const sourceNames = {
     all: `${totalRecords.toLocaleString()} indexed wartime photographs`,
-    gs: "27,231 German auction catalogue photographs (1933–1945)",
-    dhm: "7,370 Linz & Göring archive photographs",
-    err: "2,276 ERR & wartime loss photographs",
+    gs: "German auction catalogues (1933–1945)",
+    dhm: "Linz & Göring archives",
+    err: "ERR & wartime loss lists",
   };
-  mosaicSummary.textContent = `Showing ${shown.length} random photographs from ${sourceNames[currentSource] || sourceNames.all}.`;
+  const typeSuffix = currentObjType === "all" ? "" : ` · ${currentObjType}`;
+  mosaicSummary.textContent = `Showing ${shown.length} random objects from ${sourceNames[currentSource] || sourceNames.all}${typeSuffix}.`;
 }
 
 function fetchItemDetail(idx) {
@@ -276,8 +351,89 @@ function fetchItemDetail(idx) {
   });
 }
 
+/* ---------------- Sidewalk-Archive-Style Detail Rail ---------------- */
+
+function buildDetailHtml(item, showScore = false) {
+  const blocks = [];
+
+  if (item.visDesc) {
+    blocks.push(`<p class="vis-summary-lead">${escapeHtml(item.visDesc)}</p>`);
+  }
+
+  const rows = [];
+  if (item.objectTypeLabel) rows.push(["Object type", item.objectTypeLabel]);
+  if (item.subjectLabel && item.subject !== "decorative_object" && item.subject !== "other") {
+    rows.push(["Subject", item.subjectLabel]);
+  }
+  if (item.styleHint) {
+    rows.push(["Visual style", `${item.styleHint} (AI estimate)`]);
+  }
+  if (showScore && item.score !== null) {
+    rows.push(["Visual match", `${formatPercent(item.score)} similarity`]);
+  }
+  rows.push(["Archive", item.sourceLabel]);
+  if (item.house && item.src === 0) {
+    rows.push(["Auction house", item.house]);
+  }
+  if (item.saleDate) {
+    rows.push(["Sale date", item.saleDate]);
+  }
+  if (item.detail) {
+    rows.push(["Reference", item.detail]);
+  }
+  if (item.catalogueEn) {
+    rows.push(["Catalogue", item.catalogueEn]);
+  }
+  if (item.provenanceEn) {
+    rows.push(["Provenance", item.provenanceEn]);
+  }
+
+  blocks.push(
+    `<div class="rail-table">${rows
+      .map(
+        ([k, v]) =>
+          `<div class="rail-row"><span class="rail-key">${escapeHtml(k)}</span><span class="rail-val">${escapeHtml(v)}</span></div>`
+      )
+      .join("")}</div>`
+  );
+
+  if (item.tags && item.tags.length) {
+    blocks.push(
+      `<div class="tag-row">${item.tags
+        .map(
+          (t) => `<button type="button" class="tag-chip" data-tag="${escapeHtml(t)}">${escapeHtml(t)}</button>`
+        )
+        .join("")}</div>`
+    );
+  }
+
+  if (item.visDesc) {
+    blocks.push(`<p class="ai-note">Visual description &amp; tags generated by AI (GPT-6 Luna)</p>`);
+  }
+
+  const origParts = [item.originalTitle, item.originalProv].filter(Boolean);
+  if (origParts.length) {
+    blocks.push(
+      `<details class="original-text-toggle"><summary>Original archival text</summary><p>${escapeHtml(
+        origParts.join(" · ")
+      )}</p></details>`
+    );
+  }
+
+  return blocks.join("");
+}
+
+function wireTagClicks(container) {
+  container.querySelectorAll(".tag-chip[data-tag]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tag = btn.dataset.tag;
+      compareDialog.close();
+      runKeywordQuery(tag);
+    });
+  });
+}
+
 async function openArchiveTileModal(tile) {
-  // Show modal immediately with mosaic tile, then upgrade to crisp 180px archive thumb & full metadata
   activeInspectItem = null;
   activeInspectThumbUrl = tile.url;
 
@@ -286,9 +442,11 @@ async function openArchiveTileModal(tile) {
   compareControls.classList.add("hidden");
   compareSideView.classList.add("hidden");
   compareOverlayView.classList.add("hidden");
-  inspectSingleView.classList.remove("hidden");
+  compareMeta.classList.add("hidden");
+  inspectSplitView.classList.remove("hidden");
+
   inspectImg.src = tile.url;
-  compareMeta.innerHTML = `<p style="margin:0;color:var(--muted)">Loading archive citation…</p>`;
+  inspectRail.innerHTML = `<p style="margin:0;color:var(--muted)">Loading visual analysis &amp; archive citation…</p>`;
   findSimilarBtn.classList.add("hidden");
   cmpExtLink.classList.add("hidden");
   cmpCatLink.classList.add("hidden");
@@ -305,14 +463,115 @@ async function openArchiveTileModal(tile) {
       activeInspectThumbUrl = hiUrl;
       inspectImg.src = hiUrl;
     }
-    compareEyebrow.textContent = item.sourceLabel.toUpperCase();
+    const eyebrowParts = [item.sourceLabel, item.objectTypeLabel].filter(Boolean);
+    compareEyebrow.textContent = eyebrowParts.join(" · ").toUpperCase();
     compareTitle.textContent = item.title;
-    renderMetaTable(item, false);
+    inspectRail.innerHTML = buildDetailHtml(item, false);
+    wireTagClicks(inspectRail);
     findSimilarBtn.classList.remove("hidden");
     setModalLinks(item);
   } catch {
-    compareMeta.innerHTML = `<p style="margin:0;color:var(--muted)">Could not load full record details.</p>`;
+    inspectRail.innerHTML = `<p style="margin:0;color:var(--muted)">Could not load full record details.</p>`;
   }
+}
+
+function openInspectRecordModal(item, thumbUrl) {
+  activeInspectItem = item;
+  activeInspectThumbUrl = thumbUrl;
+
+  const eyebrowParts = [item.sourceLabel, item.objectTypeLabel].filter(Boolean);
+  compareEyebrow.textContent = eyebrowParts.join(" · ").toUpperCase();
+  compareTitle.textContent = item.title;
+
+  compareControls.classList.add("hidden");
+  compareSideView.classList.add("hidden");
+  compareOverlayView.classList.add("hidden");
+  compareMeta.classList.add("hidden");
+  inspectSplitView.classList.remove("hidden");
+
+  inspectImg.src = thumbUrl || "";
+  inspectRail.innerHTML = buildDetailHtml(item, false);
+  wireTagClicks(inspectRail);
+  findSimilarBtn.classList.remove("hidden");
+  setModalLinks(item);
+  compareDialog.showModal();
+}
+
+function openCompareModal(item, thumbUrl) {
+  activeInspectItem = item;
+  activeInspectThumbUrl = thumbUrl;
+
+  const scoreStr = item.score !== null ? `${formatPercent(item.score)} VISUAL MATCH` : "";
+  compareEyebrow.textContent = [item.sourceLabel.toUpperCase(), scoreStr].filter(Boolean).join(" · ");
+  compareTitle.textContent = item.title;
+
+  inspectSplitView.classList.add("hidden");
+  compareControls.classList.remove("hidden");
+  compareMeta.classList.remove("hidden");
+  modeSideBtn.classList.add("active");
+  modeOverlayBtn.classList.remove("active");
+  compareSideView.classList.remove("hidden");
+  compareOverlayView.classList.add("hidden");
+  blendSliderWrap.classList.add("hidden");
+
+  cmpQueryImg.src = currentQueryUrl || "";
+  cmpMatchImg.src = thumbUrl || "";
+  cmpQueryCap.textContent = currentQueryLabel;
+  cmpMatchCap.textContent = [item.sourceLabel, item.detail].filter(Boolean).join(" · ");
+
+  cmpOvBase.src = currentQueryUrl || "";
+  cmpOvTop.src = thumbUrl || "";
+  cmpOvTop.style.opacity = String(Number(blendSlider.value) / 100);
+  cmpQueryImg.classList.toggle("grayscale", compareGrayEl.checked);
+  cmpOvBase.classList.toggle("grayscale", compareGrayEl.checked);
+
+  compareMeta.innerHTML = buildDetailHtml(item, true);
+  wireTagClicks(compareMeta);
+  findSimilarBtn.classList.remove("hidden");
+  setModalLinks(item);
+  compareDialog.showModal();
+}
+
+function setModalLinks(item) {
+  if (item.url) {
+    cmpExtLink.href = item.url;
+    cmpExtLink.classList.remove("hidden");
+  } else {
+    cmpExtLink.classList.add("hidden");
+  }
+  if (item.catUrl && item.catUrl !== item.url) {
+    cmpCatLink.href = item.catUrl;
+    cmpCatLink.classList.remove("hidden");
+  } else {
+    cmpCatLink.classList.add("hidden");
+  }
+}
+
+/* ---------------- Keyword Search ---------------- */
+
+function runKeywordQuery(rawQuery) {
+  const q = String(rawQuery || "").trim();
+  currentKeyword = q;
+  keywordInput.value = q;
+  exampleChips.forEach((b) => b.classList.remove("active"));
+
+  if (!q) {
+    showArchiveWall();
+    return;
+  }
+
+  queryThumb.classList.add("hidden");
+  queryKicker.textContent = "KEYWORD SEARCH";
+  queryNameEl.textContent = `“${q}”`;
+  showResultsView("keyword");
+  showStatus(`Searching 36,877 wartime records for “${q}”…`, 40);
+
+  worker.postMessage({
+    type: "keyword-search",
+    query: q,
+    dataBase: DATA_BASE,
+    filters: getFilters(),
+  });
 }
 
 /* ---------------- Visual Search & Preprocessing ---------------- */
@@ -337,7 +596,6 @@ function renderGrayCropRgba(bitmap, insetFrac = 0, maxSide = 512) {
   const imgData = ctx.getImageData(0, 0, dw, dh);
   const d = imgData.data;
 
-  // ITU-R BT.601 luminance (matches PIL Image.convert('L'))
   for (let i = 0; i < d.length; i += 4) {
     const lum = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
     d[i] = lum;
@@ -381,17 +639,19 @@ async function handleQueryBlob(blob, label) {
   currentQueryUrl = URL.createObjectURL(blob);
   currentQueryLabel = label;
   currentQueryIdx = -1;
+  currentKeyword = "";
+  keywordInput.value = "";
 
   const bitmap = await createImageBitmap(blob);
   if (currentImageBitmap) currentImageBitmap.close();
   currentImageBitmap = bitmap;
 
-  uploadPlaceholder.textContent = label;
   queryThumb.src = currentQueryUrl;
+  queryThumb.classList.remove("hidden");
+  queryKicker.textContent = "YOUR PHOTOGRAPH";
   queryNameEl.textContent = label;
-  cropFrameWrap.classList.remove("hidden");
 
-  showResultsView();
+  showResultsView("visual");
   submitCurrentPhotoQuery();
 }
 
@@ -425,18 +685,20 @@ function searchFromArchiveItem(item, thumbUrl) {
   currentQueryIdx = item.idx;
   currentQueryLabel = item.title;
   currentQueryUrl = thumbUrl;
+  currentKeyword = "";
+  keywordInput.value = "";
   if (currentImageBitmap) {
     currentImageBitmap.close();
     currentImageBitmap = null;
   }
 
-  uploadPlaceholder.textContent = item.title;
   queryThumb.src = thumbUrl;
+  queryThumb.classList.remove("hidden");
+  queryKicker.textContent = "VISUALLY SIMILAR TO";
   queryNameEl.textContent = item.title;
-  cropFrameWrap.classList.add("hidden");
 
   compareDialog.close();
-  showResultsView();
+  showResultsView("visual");
   showStatus("Finding visually similar wartime photographs…", 50);
 
   worker.postMessage({
@@ -447,95 +709,34 @@ function searchFromArchiveItem(item, thumbUrl) {
   });
 }
 
-/* ---------------- Results Rendering & Modals ---------------- */
+/* ---------------- Results Rendering ---------------- */
 
 function formatPercent(score) {
   const pct = Math.max(0, Math.min(100, Math.round(score * 100)));
   return `${pct}%`;
 }
 
-function renderMetaTable(item, showScore = true) {
-  const rows = [
-    ["Archive", item.sourceLabel],
-    ["Record", item.title],
-  ];
-  if (item.subtitle) rows.push(["Details", item.subtitle]);
-  if (item.detail) rows.push(["Plate / Info", item.detail]);
-  if (showScore) {
-    rows.push(["Visual match", `${formatPercent(item.score)} similarity`]);
-  }
-  if (item.url) {
-    rows.push([
-      "Source URL",
-      `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">${escapeHtml(item.url)}</a>`,
-    ]);
-  }
-
-  compareMeta.innerHTML = `<dl>${rows
-    .map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${k === "Source URL" ? v : escapeHtml(v)}</dd>`)
-    .join("")}</dl>`;
-}
-
-function setModalLinks(item) {
-  if (item.url) {
-    cmpExtLink.href = item.url;
-    cmpExtLink.classList.remove("hidden");
-  } else {
-    cmpExtLink.classList.add("hidden");
-  }
-  if (item.catUrl && item.catUrl !== item.url) {
-    cmpCatLink.href = item.catUrl;
-    cmpCatLink.classList.remove("hidden");
-  } else {
-    cmpCatLink.classList.add("hidden");
-  }
-}
-
-function openCompareModal(item, thumbUrl) {
-  activeInspectItem = item;
-  activeInspectThumbUrl = thumbUrl;
-
-  compareEyebrow.textContent = `${item.sourceLabel.toUpperCase()} · ${formatPercent(item.score)} VISUAL MATCH`;
-  compareTitle.textContent = item.title;
-
-  compareControls.classList.remove("hidden");
-  inspectSingleView.classList.add("hidden");
-  modeSideBtn.classList.add("active");
-  modeOverlayBtn.classList.remove("active");
-  compareSideView.classList.remove("hidden");
-  compareOverlayView.classList.add("hidden");
-  blendSliderWrap.classList.add("hidden");
-
-  cmpQueryImg.src = currentQueryUrl || "";
-  cmpMatchImg.src = thumbUrl || "";
-  cmpQueryCap.textContent = currentQueryLabel;
-  cmpMatchCap.textContent = [item.sourceLabel, item.detail].filter(Boolean).join(" · ");
-
-  cmpOvBase.src = currentQueryUrl || "";
-  cmpOvTop.src = thumbUrl || "";
-  cmpOvTop.style.opacity = String(Number(blendSlider.value) / 100);
-  cmpQueryImg.classList.toggle("grayscale", compareGrayEl.checked);
-  cmpOvBase.classList.toggle("grayscale", compareGrayEl.checked);
-
-  renderMetaTable(item, true);
-  findSimilarBtn.classList.remove("hidden");
-  setModalLinks(item);
-  compareDialog.showModal();
-}
-
-async function renderResults(results, scanned) {
+async function renderResults(msg) {
   const token = ++currentRenderToken;
+  const { mode, results, totalMatches, scanned } = msg;
   hideStatus();
-  showResultsView();
+  showResultsView(mode);
 
-  resultsEyebrow.textContent = `SEARCHED ${scanned.toLocaleString()} PHOTOGRAPHS`;
-  resultsHeading.textContent = results.length
-    ? `Closest matches`
-    : "No matches for these filters";
+  if (mode === "keyword") {
+    resultsEyebrow.textContent = `${totalMatches.toLocaleString()} MATCHING RECORDS`;
+    resultsHeading.textContent = results.length
+      ? `Showing top ${results.length} of ${totalMatches.toLocaleString()}`
+      : "No matching records";
+    resultsHint.textContent = "Click any photograph for its visual analysis, translated provenance, or similar works.";
+  } else {
+    resultsEyebrow.textContent = `SEARCHED ${scanned.toLocaleString()} PHOTOGRAPHS`;
+    resultsHeading.textContent = results.length ? "Closest matches" : "No matches for these filters";
+    resultsHint.textContent = "Click any photograph to compare side by side or open the original archive source.";
+  }
 
   resultsGrid.innerHTML = "";
   if (!results.length) {
-    resultsGrid.innerHTML = `<p style="grid-column:1/-1;color:var(--muted)">Try switching to All archives, widening the year range, or turning off "Similar shape".</p>`;
+    resultsGrid.innerHTML = `<p style="grid-column:1/-1;color:var(--muted)">Try switching filters to All archives or All object types, or broadening your search terms.</p>`;
     return;
   }
 
@@ -543,33 +744,36 @@ async function renderResults(results, scanned) {
   const frag = document.createDocumentFragment();
 
   results.forEach((item) => {
-    const isStrong = item.score >= 0.85;
     const card = document.createElement("article");
     card.className = "result-card";
 
     const frame = document.createElement("div");
     frame.className = "card-frame";
-    frame.title = "Compare side by side";
+    frame.title = mode === "visual" ? "Compare side by side" : "Inspect visual analysis";
 
     const img = document.createElement("img");
     img.alt = item.title;
     img.loading = "lazy";
     frame.appendChild(img);
 
-    const stamp = document.createElement("span");
-    stamp.className = `match-stamp${isStrong ? " strong" : ""}`;
-    stamp.textContent = formatPercent(item.score);
-    frame.appendChild(stamp);
+    if (mode === "visual" && item.score !== null) {
+      const stamp = document.createElement("span");
+      stamp.className = `match-stamp${item.score >= 0.85 ? " strong" : ""}`;
+      stamp.textContent = formatPercent(item.score);
+      frame.appendChild(stamp);
+    }
+
+    const archiveParts = [item.sourceLabel, item.objectTypeLabel].filter(Boolean);
+    const captionText = item.src === 0 ? [item.subtitle, item.visDesc].filter(Boolean).join(" — ") : item.visDesc || item.subtitle;
 
     const text = document.createElement("div");
     text.className = "card-text";
-    const captionParts = [item.subtitle, item.detail].filter(Boolean).join(" · ");
     text.innerHTML = `
-      <div class="card-archive">${escapeHtml(item.sourceLabel)}</div>
+      <div class="card-archive">${escapeHtml(archiveParts.join(" · "))}</div>
       <h3 class="card-title">${escapeHtml(item.title)}</h3>
-      ${captionParts ? `<p class="card-caption">${escapeHtml(captionParts)}</p>` : ""}
+      ${captionText ? `<p class="card-caption">${escapeHtml(captionText)}</p>` : ""}
       <div class="card-links">
-        <button type="button" class="compare-btn">Compare</button>
+        <button type="button" class="compare-btn">${mode === "visual" ? "Compare" : "Inspect"}</button>
         ${
           item.url
             ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">Original archive ↗</a>`
@@ -582,7 +786,13 @@ async function renderResults(results, scanned) {
     card.appendChild(text);
     frag.appendChild(card);
 
-    const openHandler = () => openCompareModal(item, img.src);
+    const openHandler = () => {
+      if (mode === "visual") {
+        openCompareModal(item, img.src);
+      } else {
+        openInspectRecordModal(item, img.src);
+      }
+    };
     frame.addEventListener("click", openHandler);
     text.querySelector(".compare-btn").addEventListener("click", openHandler);
 
@@ -591,7 +801,6 @@ async function renderResults(results, scanned) {
 
   resultsGrid.appendChild(frag);
 
-  // Range-fetch only the visible top-24 thumbnails (~3 KB each)
   await thumbs.init();
   await Promise.all(
     cardRefs.map(async ({ item, img }) => {
@@ -611,19 +820,20 @@ async function renderResults(results, scanned) {
 
 worker.onmessage = (e) => {
   const msg = e.data;
-  if (msg.type === "index-progress") {
-    // Only show index loading progress if user has already started a query
-    if (!resultsSection.classList.contains("hidden")) {
-      showStatus(`Loading wartime index (${msg.loadedMb} / ${msg.totalMb} MB)…`, msg.pct);
+  if (msg.type === "meta-ready") {
+    totalRecords = msg.manifest.count;
+    thumbs.init(msg.manifest.thumb_idx_file).catch(() => {});
+  } else if (msg.type === "index-progress") {
+    if (currentMode === "visual") {
+      showStatus(`Loading visual index (${msg.loadedMb} / ${msg.totalMb} MB)…`, msg.pct);
     }
   } else if (msg.type === "index-ready") {
-    indexReady = true;
     totalRecords = msg.manifest.count;
     thumbs.init(msg.manifest.thumb_idx_file).catch(() => {});
   } else if (msg.type === "status") {
     showStatus(msg.text, msg.pct ?? null);
   } else if (msg.type === "model-ready") {
-    showStatus("Analyzing painting photograph…", 80);
+    showStatus("Analyzing photograph…", 80);
   } else if (msg.type === "item-detail") {
     const req = pendingItemRequests.get(msg.reqId);
     if (req) {
@@ -631,7 +841,7 @@ worker.onmessage = (e) => {
       req.resolve(msg.item);
     }
   } else if (msg.type === "results") {
-    renderResults(msg.results, msg.scanned);
+    renderResults(msg);
   } else if (msg.type === "error") {
     showStatus(`Something went wrong: ${msg.message}`, null);
   }
@@ -639,13 +849,25 @@ worker.onmessage = (e) => {
 
 /* ---------------- Event Listeners ---------------- */
 
-dropzone.addEventListener("click", () => fileInput.click());
-dropzone.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" || e.key === " ") {
-    e.preventDefault();
-    fileInput.click();
-  }
+searchForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  clearTimeout(keywordDebounce);
+  runKeywordQuery(keywordInput.value);
 });
+
+keywordInput.addEventListener("input", () => {
+  clearTimeout(keywordDebounce);
+  const val = keywordInput.value.trim();
+  if (!val) {
+    if (currentMode === "keyword") showArchiveWall();
+    return;
+  }
+  keywordDebounce = setTimeout(() => {
+    runKeywordQuery(val);
+  }, 240);
+});
+
+choosePhotoBtn.addEventListener("click", () => fileInput.click());
 fileInput.addEventListener("change", () => {
   if (fileInput.files && fileInput.files[0]) {
     handleFile(fileInput.files[0]);
@@ -653,14 +875,14 @@ fileInput.addEventListener("change", () => {
 });
 
 // Drag & drop directly onto capsule OR anywhere on the window
-dropzone.addEventListener("dragover", (e) => {
+searchForm.addEventListener("dragover", (e) => {
   e.preventDefault();
-  dropzone.classList.add("dragover");
+  searchForm.classList.add("dragover");
 });
-dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
-dropzone.addEventListener("drop", (e) => {
+searchForm.addEventListener("dragleave", () => searchForm.classList.remove("dragover"));
+searchForm.addEventListener("drop", (e) => {
   e.preventDefault();
-  dropzone.classList.remove("dragover");
+  searchForm.classList.remove("dragover");
   if (e.dataTransfer?.files?.[0]) {
     handleFile(e.dataTransfer.files[0]);
   }
@@ -668,14 +890,13 @@ dropzone.addEventListener("drop", (e) => {
 window.addEventListener("dragover", (e) => e.preventDefault());
 window.addEventListener("drop", (e) => {
   e.preventDefault();
-  if (e.target !== dropzone && !dropzone.contains(e.target) && e.dataTransfer?.files?.[0]) {
+  if (e.target !== searchForm && !searchForm.contains(e.target) && e.dataTransfer?.files?.[0]) {
     handleFile(e.dataTransfer.files[0]);
   }
 });
 
-sourceButtons.forEach((btn) => {
-  btn.addEventListener("click", () => setActiveSource(btn.dataset.source));
-});
+sourceButtons.forEach((btn) => btn.addEventListener("click", () => setActiveSource(btn.dataset.source)));
+objTypeButtons.forEach((btn) => btn.addEventListener("click", () => setActiveObjType(btn.dataset.objtype)));
 
 inlineArchiveLinks.forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -690,14 +911,13 @@ exampleChips.forEach((btn) => btn.addEventListener("click", () => handleExampleC
 shuffleBtn.addEventListener("click", () => renderMosaicWall(true));
 shuffleMoreBtn.addEventListener("click", () => renderMosaicWall(true));
 
-backToArchiveBtn.addEventListener("click", () => {
-  showArchiveWall();
-});
+backToArchiveBtn.addEventListener("click", () => showArchiveWall());
 
 brandHome.addEventListener("click", (e) => {
   e.preventDefault();
   exampleChips.forEach((b) => b.classList.remove("active"));
-  uploadPlaceholder.textContent = "Drop a painting photo here…";
+  keywordInput.value = "";
+  currentKeyword = "";
   showArchiveWall();
   window.scrollTo({ top: 0, behavior: "smooth" });
 });
@@ -709,7 +929,7 @@ navArchive.addEventListener("click", () => {
 
 navSearch.addEventListener("click", () => {
   window.scrollTo({ top: 0, behavior: "smooth" });
-  dropzone.focus();
+  keywordInput.focus();
 });
 
 navAbout.addEventListener("click", () => aboutDialog.showModal());
@@ -721,13 +941,6 @@ aboutDialog.addEventListener("click", (e) => {
 extraTrimCheckbox.addEventListener("change", () => {
   if (currentImageBitmap) submitCurrentPhotoQuery();
 });
-
-function triggerRefilter() {
-  updateFilterVisibility();
-  if (!resultsSection.classList.contains("hidden")) {
-    worker.postMessage({ type: "filter", filters: getFilters(), excludeIdx: currentQueryIdx });
-  }
-}
 
 aspectFilterEl.addEventListener("change", triggerRefilter);
 handexOnlyEl.addEventListener("change", triggerRefilter);
@@ -771,7 +984,7 @@ findSimilarBtn.addEventListener("click", () => {
   }
 });
 
-// Boot: immediately load the 216-painting archive mosaic AND preload the 36,877-record index in background
+// Boot
 updateFilterVisibility();
 navArchive.classList.add("active");
 loadMosaicWall();
