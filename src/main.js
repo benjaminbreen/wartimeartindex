@@ -1,6 +1,6 @@
 import { ThumbnailStore } from "./thumbs.js";
-
-const DATA_BASE = (import.meta.env.VITE_DATA_BASE_URL || "/data").replace(/\/$/, "");
+import { loadRecord, renderRecord, recordTitle, recordEyebrow, recordCitation, recordPagePath } from "./records.js";
+import { DATA_BASE, dataUrl } from "./data.js";
 const MOSAIC_DISPLAY_COUNT = 216;
 const DECORATIVE_TYPE_NAMES = new Set([
   "ceramics_porcelain",
@@ -44,6 +44,7 @@ const mosaicCaption = document.getElementById("mosaic-caption");
 const mosaicSummary = document.getElementById("mosaic-summary");
 const shuffleBtn = document.getElementById("shuffle-btn");
 const shuffleMoreBtn = document.getElementById("shuffle-more-btn");
+const mosaicMore = document.getElementById("mosaic-more");
 
 // Results Section
 const resultsSection = document.getElementById("results-section");
@@ -60,6 +61,7 @@ const handexWrap = document.getElementById("handex-wrap");
 const yearWrap = document.getElementById("year-wrap");
 const yearMinEl = document.getElementById("year-min");
 const yearMaxEl = document.getElementById("year-max");
+const statusFilterEl = document.getElementById("status-filter");
 const resultsEyebrow = document.getElementById("results-eyebrow");
 const resultsHeading = document.getElementById("results-heading");
 const resultsHint = document.getElementById("results-hint");
@@ -91,6 +93,7 @@ const compareMeta = document.getElementById("compare-meta");
 const findSimilarBtn = document.getElementById("find-similar-btn");
 const cmpExtLink = document.getElementById("cmp-ext-link");
 const cmpCatLink = document.getElementById("cmp-cat-link");
+const pageLink = document.getElementById("cmp-page-link");
 
 // About Modal
 const aboutDialog = document.getElementById("about-dialog");
@@ -110,23 +113,22 @@ let totalRecords = 36877;
 
 let mosaicTypes = [];
 let mosaicTiles = [];
-let pendingItemRequests = new Map();
 let nextReqId = 1;
 let activeInspectItem = null;
 let activeInspectThumbUrl = "";
 let keywordDebounce = null;
+let resultLimit = 48;
 
-// Theme persistence
-(function initTheme() {
-  if (localStorage.getItem("wartime-art-theme") === "dark") {
-    document.documentElement.classList.add("dark");
-  }
-})();
-
+// The saved or system theme is applied by the inline script in <head>, before first paint.
 themeToggle.addEventListener("click", () => {
   const isDark = document.documentElement.classList.toggle("dark");
   localStorage.setItem("wartime-art-theme", isDark ? "dark" : "light");
 });
+
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+function scrollBehavior() {
+  return reducedMotion.matches ? "auto" : "smooth";
+}
 
 function showStatus(text, pct = null) {
   statusText.textContent = text;
@@ -159,8 +161,9 @@ function getFilters() {
     handexOnly: handexOnlyEl.checked,
     yearMin: Number(yearMinEl.value),
     yearMax: Number(yearMaxEl.value),
+    status: statusFilterEl.value,
     topK: 24,
-    limit: 48,
+    limit: resultLimit,
   };
 }
 
@@ -175,7 +178,9 @@ function updateFilterVisibility() {
 
 function triggerRefilter() {
   updateFilterVisibility();
-  if (currentMode === "keyword" && currentKeyword.trim()) {
+  if (currentMode === "keyword" && !currentKeyword.trim() && statusFilterEl.value === "any") {
+    showArchiveWall();
+  } else if (currentMode === "keyword") {
     worker.postMessage({
       type: "filter",
       mode: "keyword",
@@ -197,6 +202,7 @@ function triggerRefilter() {
 }
 
 function setActiveSource(source) {
+  if (!["all", "gs", "dhm", "err"].includes(source)) source = "all";
   currentSource = source;
   sourceButtons.forEach((b) => {
     const on = b.dataset.source === source;
@@ -204,9 +210,11 @@ function setActiveSource(source) {
     b.setAttribute("aria-selected", String(on));
   });
   triggerRefilter();
+  syncUrl();
 }
 
 function setActiveObjType(objType) {
+  if (![...objTypeButtons].some((b) => b.dataset.objtype === objType)) objType = "all";
   currentObjType = objType;
   objTypeButtons.forEach((b) => {
     const on = b.dataset.objtype === objType;
@@ -214,15 +222,76 @@ function setActiveObjType(objType) {
     b.setAttribute("aria-selected", String(on));
   });
   triggerRefilter();
+  syncUrl();
+}
+
+/* ---------------- URL state ----------------
+   The search, filters and "similar to" record live in the query string (?q=&src=&type=&status=
+   &similar=), so a search can be shared and reloaded. A photograph from the visitor's own device
+   is never put in the URL. */
+
+let restoringUrl = false;
+
+function syncUrl() {
+  if (restoringUrl || !history.replaceState) return;
+  const p = new URLSearchParams();
+  if (currentMode === "keyword" && currentKeyword) p.set("q", currentKeyword);
+  if (currentMode === "visual" && currentQueryIdx >= 0) p.set("similar", String(currentQueryIdx));
+  if (currentSource !== "all") p.set("src", currentSource);
+  if (currentObjType !== "all") p.set("type", currentObjType);
+  if (statusFilterEl.value !== "any") p.set("status", statusFilterEl.value);
+  const qs = p.toString();
+  const next = `${location.pathname}${qs ? `?${qs}` : ""}${location.hash}`;
+  if (next !== `${location.pathname}${location.search}${location.hash}`) history.replaceState(null, "", next);
+}
+
+async function restoreFromUrl() {
+  const p = new URLSearchParams(location.search);
+  restoringUrl = true;
+  try {
+    if (p.has("src")) setActiveSource(p.get("src"));
+    if (p.has("type")) setActiveObjType(p.get("type"));
+    const status = p.get("status");
+    if (status && [...statusFilterEl.options].some((o) => o.value === status)) statusFilterEl.value = status;
+  } finally {
+    restoringUrl = false;
+  }
+  if (p.get("focus") === "search") keywordInput.focus();
+  const similar = Number(p.get("similar"));
+  if (p.has("similar") && Number.isInteger(similar) && similar >= 0) {
+    try {
+      const [rec, url] = await Promise.all([
+        loadRecord(DATA_BASE, similar),
+        thumbs.init().then(() => thumbs.getUrl(similar)).catch(() => ""),
+      ]);
+      if (rec) searchFromArchiveItem(itemFromRecord(rec), url || "");
+    } catch {
+      showStatus("Could not load that record for a visual search.", null);
+    }
+  } else if (p.get("q") || (status && status !== "any")) {
+    runKeywordQuery(p.get("q") || "");
+  } else {
+    syncUrl();
+  }
+}
+
+function showResultSkeleton(n = 12) {
+  resultsGrid.innerHTML = Array.from(
+    { length: n },
+    () => `<article class="result-card skeleton" aria-hidden="true"><div class="card-frame"></div><div class="card-text"><span></span><span></span><span></span></div></article>`
+  ).join("");
 }
 
 function showArchiveWall() {
   currentMode = "archive";
+  currentKeyword = "";
+  currentQueryIdx = -1;
   resultsSection.classList.add("hidden");
   mosaicSection.classList.remove("hidden");
   navArchive.classList.add("active");
   navSearch.classList.remove("active");
   if (mosaicTiles.length) renderMosaicWall(false);
+  syncUrl();
 }
 
 function showResultsView(mode) {
@@ -239,8 +308,8 @@ function showResultsView(mode) {
 async function loadMosaicWall() {
   try {
     const [metaRes, binRes] = await Promise.all([
-      fetch(`${DATA_BASE}/mosaic.json`),
-      fetch(`${DATA_BASE}/mosaic.bin`),
+      fetch(dataUrl("mosaic.json")),
+      fetch(dataUrl("mosaic.bin")),
     ]);
     if (!metaRes.ok || !binRes.ok) return;
     const metaJson = await metaRes.json();
@@ -266,7 +335,7 @@ async function loadMosaicWall() {
       };
     });
 
-    renderMosaicWall(true);
+    if (currentMode === "archive") renderMosaicWall(true);
   } catch {
     // Progressive enhancement
   }
@@ -288,51 +357,96 @@ function filterMosaicPool() {
   });
 }
 
-function renderMosaicWall(shuffle = true) {
-  const pool = filterMosaicPool().slice();
-  if (!pool.length) {
-    mosaicGrid.innerHTML = `<p style="grid-column:1/-1;color:var(--muted)">No wall samples match this filter combination.</p>`;
-    return;
-  }
+function makeMosaicTile(tile) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "mosaic-tile";
+  btn.setAttribute("aria-label", tile.label);
 
-  if (shuffle) {
-    for (let i = pool.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [pool[i], pool[j]] = [pool[j], pool[i]];
+  const img = document.createElement("img");
+  img.alt = tile.label;
+  img.decoding = "async";
+  img.addEventListener("load", () => img.classList.add("loaded"), { once: true });
+  if (tile.url) img.src = tile.url;
+  else {
+    btn.classList.add("loading");
+    thumbs
+      .getUrl(tile.idx)
+      .then((u) => {
+        if (u) {
+          tile.url = u;
+          img.src = u;
+        }
+      })
+      .catch(() => {})
+      .finally(() => btn.classList.remove("loading"));
+  }
+  btn.appendChild(img);
+
+  btn.addEventListener("mouseenter", () => {
+    mosaicCaption.textContent = tile.label;
+  });
+  btn.addEventListener("focus", () => {
+    mosaicCaption.textContent = tile.label;
+  });
+  btn.addEventListener("click", () => openArchiveTileModal(tile));
+  return btn;
+}
+
+/* The wall grows once: the first time the visitor scrolls to its end, one more screen of random
+   photographs from the whole collection is added (thumbnails fetched by byte range). After that
+   the footer points to the full wall. */
+const WALL_BATCH = MOSAIC_DISPLAY_COUNT;
+let wallShown = new Set();
+let wallLoading = false;
+let wallExhausted = false;
+let wallGeneration = 0;
+const pendingSamples = new Map();
+
+function requestSample(count) {
+  return new Promise((resolve) => {
+    const reqId = nextReqId++;
+    pendingSamples.set(reqId, resolve);
+    worker.postMessage({
+      type: "sample",
+      reqId,
+      count,
+      exclude: [...wallShown],
+      filters: { source: currentSource, objectType: currentObjType },
+      dataBase: DATA_BASE,
+    });
+  });
+}
+
+async function loadMoreWall() {
+  if (wallLoading || wallExhausted || currentMode !== "archive" || !mosaicTiles.length) return;
+  wallLoading = true;
+  const gen = wallGeneration;
+  mosaicMore.classList.add("busy");
+  try {
+    // First take photographs already decoded from mosaic.bin; ask the worker only for the rest.
+    const pool = shuffled(filterMosaicPool().filter((t) => !wallShown.has(t.idx))).slice(0, WALL_BATCH);
+    pool.forEach((t) => wallShown.add(t.idx));
+    let extra = [];
+    if (pool.length < WALL_BATCH) {
+      extra = (await requestSample(WALL_BATCH - pool.length)).map((it) => ({ idx: it.idx, src: it.src, label: it.label, url: "" }));
+      if (gen !== wallGeneration) return;
     }
+    const frag = document.createDocumentFragment();
+    for (const t of [...pool, ...extra]) {
+      wallShown.add(t.idx);
+      frag.appendChild(makeMosaicTile(t));
+    }
+    mosaicGrid.appendChild(frag);
+    updateWallSummary();
+    wallExhausted = true;
+  } finally {
+    wallLoading = false;
+    mosaicMore.classList.remove("busy");
   }
+}
 
-  const shown = pool.slice(0, Math.min(MOSAIC_DISPLAY_COUNT, pool.length));
-  const frag = document.createDocumentFragment();
-
-  for (const tile of shown) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "mosaic-tile";
-    btn.title = tile.label;
-    btn.setAttribute("aria-label", tile.label);
-
-    const img = document.createElement("img");
-    img.src = tile.url;
-    img.alt = tile.label;
-    img.decoding = "async";
-    btn.appendChild(img);
-
-    btn.addEventListener("mouseenter", () => {
-      mosaicCaption.textContent = tile.label;
-    });
-    btn.addEventListener("focus", () => {
-      mosaicCaption.textContent = tile.label;
-    });
-    btn.addEventListener("click", () => openArchiveTileModal(tile));
-
-    frag.appendChild(btn);
-  }
-
-  mosaicGrid.innerHTML = "";
-  mosaicGrid.appendChild(frag);
-  mosaicCaption.textContent = "Click any object to read its visual analysis or find similar works";
-
+function updateWallSummary() {
   const sourceNames = {
     all: `${totalRecords.toLocaleString()} indexed wartime photographs`,
     gs: "German auction catalogues (1933–1945)",
@@ -340,101 +454,122 @@ function renderMosaicWall(shuffle = true) {
     err: "ERR & wartime loss lists",
   };
   const typeSuffix = currentObjType === "all" ? "" : ` · ${currentObjType}`;
-  mosaicSummary.textContent = `Showing ${shown.length} random objects from ${sourceNames[currentSource] || sourceNames.all}${typeSuffix}.`;
+  mosaicSummary.textContent = `Showing ${mosaicGrid.querySelectorAll(".mosaic-tile").length.toLocaleString()} random objects from ${sourceNames[currentSource] || sourceNames.all}${typeSuffix}.`;
 }
 
-function fetchItemDetail(idx) {
-  return new Promise((resolve, reject) => {
-    const reqId = nextReqId++;
-    pendingItemRequests.set(reqId, { resolve, reject });
-    worker.postMessage({ type: "get-item", reqId, idx, dataBase: DATA_BASE });
-  });
+function shuffled(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
 }
 
-/* ---------------- Sidewalk-Archive-Style Detail Rail ---------------- */
+function renderMosaicWall(shuffle = true) {
+  let pool = filterMosaicPool();
+  if (!pool.length) {
+    mosaicGrid.innerHTML = `<p style="grid-column:1/-1;color:var(--muted)">No wall samples match this filter combination.</p>`;
+    return;
+  }
+  if (shuffle) pool = shuffled(pool);
 
-function buildDetailHtml(item, showScore = false) {
-  const blocks = [];
+  const shown = pool.slice(0, Math.min(MOSAIC_DISPLAY_COUNT, pool.length));
+  const frag = document.createDocumentFragment();
+  for (const tile of shown) frag.appendChild(makeMosaicTile(tile));
 
-  if (item.visDesc) {
-    blocks.push(`<p class="vis-summary-lead">${escapeHtml(item.visDesc)}</p>`);
-  }
-
-  const rows = [];
-  if (item.objectTypeLabel) rows.push(["Object type", item.objectTypeLabel]);
-  if (item.subjectLabel && item.subject !== "decorative_object" && item.subject !== "other") {
-    rows.push(["Subject", item.subjectLabel]);
-  }
-  if (item.styleHint) {
-    rows.push(["Visual style", `${item.styleHint} (AI estimate)`]);
-  }
-  if (showScore && item.score !== null) {
-    rows.push(["Visual match", `${formatPercent(item.score)} similarity`]);
-  }
-  rows.push(["Archive", item.sourceLabel]);
-  if (item.house && item.src === 0) {
-    rows.push(["Auction house", item.house]);
-  }
-  if (item.saleDate) {
-    rows.push(["Sale date", item.saleDate]);
-  }
-  if (item.detail) {
-    rows.push(["Reference", item.detail]);
-  }
-  if (item.catalogueEn) {
-    rows.push(["Catalogue", item.catalogueEn]);
-  }
-  if (item.provenanceEn) {
-    rows.push(["Provenance", item.provenanceEn]);
-  }
-
-  blocks.push(
-    `<div class="rail-table">${rows
-      .map(
-        ([k, v]) =>
-          `<div class="rail-row"><span class="rail-key">${escapeHtml(k)}</span><span class="rail-val">${escapeHtml(v)}</span></div>`
-      )
-      .join("")}</div>`
-  );
-
-  if (item.tags && item.tags.length) {
-    blocks.push(
-      `<div class="tag-row">${item.tags
-        .map(
-          (t) => `<button type="button" class="tag-chip" data-tag="${escapeHtml(t)}">${escapeHtml(t)}</button>`
-        )
-        .join("")}</div>`
-    );
-  }
-
-  if (item.visDesc) {
-    blocks.push(`<p class="ai-note">Visual description &amp; tags generated by AI (GPT-6 Luna)</p>`);
-  }
-
-  const origParts = [item.originalTitle, item.originalProv].filter(Boolean);
-  if (origParts.length) {
-    blocks.push(
-      `<details class="original-text-toggle"><summary>Original archival text</summary><p>${escapeHtml(
-        origParts.join(" · ")
-      )}</p></details>`
-    );
-  }
-
-  return blocks.join("");
+  wallGeneration++;
+  wallLoading = false;
+  wallExhausted = false;
+  wallShown = new Set(shown.map((t) => t.idx));
+  mosaicGrid.innerHTML = "";
+  mosaicGrid.appendChild(frag);
+  mosaicCaption.textContent = "Click any object to read its visual analysis or find similar works";
+  updateWallSummary();
 }
 
-function wireTagClicks(container) {
+/* ---------------- Record panel ---------------- */
+
+const STATUS_SHORT = {
+  missing: "Lost or missing",
+  not_restituted: "No restitution recorded",
+  repatriated: "Returned to France only",
+  restituted: "Restituted",
+  federal: "German federal holdings",
+  federal_sold: "Sold by German government",
+  state: "Bavarian state holdings",
+};
+
+let activeRecord = null;
+
+function recordLink(idx) {
+  return new URL(recordPagePath(idx), window.location.origin).toString();
+}
+
+/** What the dialog and "find similar" need, taken from the full record. */
+function itemFromRecord(rec) {
+  return {
+    idx: rec.idx,
+    title: recordTitle(rec),
+    url: rec.url || "",
+    catUrl: rec.cat_url || "",
+    noImage: Boolean(rec.ai && rec.ai.kind === "no_artwork_placeholder"),
+  };
+}
+
+async function copyText(text, container) {
+  const note = container.querySelector(".rec-copied");
+  try {
+    await navigator.clipboard.writeText(text);
+    if (note) note.textContent = "Copied";
+  } catch {
+    if (note) note.textContent = text;
+  }
+  if (note) setTimeout(() => (note.textContent = ""), 2500);
+}
+
+function wireRecordActions(container) {
   container.querySelectorAll(".tag-chip[data-tag]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const tag = btn.dataset.tag;
       compareDialog.close();
-      runKeywordQuery(tag);
+      runKeywordQuery(btn.dataset.tag);
+    });
+  });
+  container.querySelectorAll("[data-action]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!activeRecord) return;
+      if (btn.dataset.action === "copy-citation") {
+        copyText(recordCitation(activeRecord, recordLink(activeRecord.idx)), container);
+      } else if (btn.dataset.action === "copy-link") {
+        copyText(recordLink(activeRecord.idx), container);
+      }
     });
   });
 }
 
+/** Load the full record for idx and render it into container; sets the dialog heading. */
+async function fillRecord(idx, container, score = null) {
+  container.innerHTML = `<p class="rec-note">Loading the archival record…</p>`;
+  try {
+    const rec = await loadRecord(DATA_BASE, idx);
+    activeRecord = rec;
+    compareEyebrow.textContent = recordEyebrow(rec, score).toUpperCase();
+    compareTitle.textContent = recordTitle(rec);
+    container.innerHTML = renderRecord(rec);
+    wireRecordActions(container);
+    pageLink.href = recordPagePath(idx);
+    pageLink.classList.remove("hidden");
+    if (history.replaceState) history.replaceState(null, "", `#record=${idx}`);
+    return rec;
+  } catch {
+    container.innerHTML = `<p class="rec-note">Could not load the full record.</p>`;
+    return null;
+  }
+}
+
 async function openArchiveTileModal(tile) {
   activeInspectItem = null;
+  if (compareDialog.open) compareDialog.close();
   activeInspectThumbUrl = tile.url;
 
   compareEyebrow.textContent = "ARCHIVE RECORD";
@@ -445,42 +580,39 @@ async function openArchiveTileModal(tile) {
   compareMeta.classList.add("hidden");
   inspectSplitView.classList.remove("hidden");
 
-  inspectImg.src = tile.url;
-  inspectRail.innerHTML = `<p style="margin:0;color:var(--muted)">Loading visual analysis &amp; archive citation…</p>`;
+  if (tile.url) inspectImg.src = tile.url;
+  else inspectImg.removeAttribute("src");
   findSimilarBtn.classList.add("hidden");
   cmpExtLink.classList.add("hidden");
   cmpCatLink.classList.add("hidden");
-
+  pageLink.classList.add("hidden");
   compareDialog.showModal();
 
-  try {
-    const [item, hiUrl] = await Promise.all([
-      fetchItemDetail(tile.idx),
-      thumbs.init().then(() => thumbs.getUrl(tile.idx)).catch(() => null),
-    ]);
-    activeInspectItem = item;
-    if (hiUrl) {
-      activeInspectThumbUrl = hiUrl;
-      inspectImg.src = hiUrl;
-    }
-    const eyebrowParts = [item.sourceLabel, item.objectTypeLabel].filter(Boolean);
-    compareEyebrow.textContent = eyebrowParts.join(" · ").toUpperCase();
-    compareTitle.textContent = item.title;
-    inspectRail.innerHTML = buildDetailHtml(item, false);
-    wireTagClicks(inspectRail);
-    findSimilarBtn.classList.remove("hidden");
-    setModalLinks(item);
-  } catch {
-    inspectRail.innerHTML = `<p style="margin:0;color:var(--muted)">Could not load full record details.</p>`;
+  const [hiUrl, rec] = await Promise.all([
+    thumbs.init().then(() => thumbs.getUrl(tile.idx)).catch(() => null),
+    fillRecord(tile.idx, inspectRail),
+  ]);
+  const item = rec ? itemFromRecord(rec) : null;
+  if (hiUrl) {
+    activeInspectThumbUrl = hiUrl;
+    inspectImg.src = hiUrl;
   }
+  if (item) {
+    activeInspectItem = item;
+    findSimilarBtn.classList.toggle("hidden", Boolean(item.noImage));
+    setModalLinks(item);
+  }
+}
+
+async function openRecordByIdx(idx) {
+  if (!Number.isInteger(idx) || idx < 0) return;
+  await openArchiveTileModal({ idx, url: "", label: "Archive record" });
 }
 
 function openInspectRecordModal(item, thumbUrl) {
   activeInspectItem = item;
   activeInspectThumbUrl = thumbUrl;
-
-  const eyebrowParts = [item.sourceLabel, item.objectTypeLabel].filter(Boolean);
-  compareEyebrow.textContent = eyebrowParts.join(" · ").toUpperCase();
+  compareEyebrow.textContent = "ARCHIVE RECORD";
   compareTitle.textContent = item.title;
 
   compareControls.classList.add("hidden");
@@ -490,19 +622,16 @@ function openInspectRecordModal(item, thumbUrl) {
   inspectSplitView.classList.remove("hidden");
 
   inspectImg.src = thumbUrl || "";
-  inspectRail.innerHTML = buildDetailHtml(item, false);
-  wireTagClicks(inspectRail);
-  findSimilarBtn.classList.remove("hidden");
+  findSimilarBtn.classList.toggle("hidden", Boolean(item.noImage));
   setModalLinks(item);
   compareDialog.showModal();
+  fillRecord(item.idx, inspectRail);
 }
 
 function openCompareModal(item, thumbUrl) {
   activeInspectItem = item;
   activeInspectThumbUrl = thumbUrl;
-
-  const scoreStr = item.score !== null ? `${formatPercent(item.score)} VISUAL MATCH` : "";
-  compareEyebrow.textContent = [item.sourceLabel.toUpperCase(), scoreStr].filter(Boolean).join(" · ");
+  compareEyebrow.textContent = `${formatPercent(item.score)} VISUAL MATCH`;
   compareTitle.textContent = item.title;
 
   inspectSplitView.classList.add("hidden");
@@ -525,11 +654,10 @@ function openCompareModal(item, thumbUrl) {
   cmpQueryImg.classList.toggle("grayscale", compareGrayEl.checked);
   cmpOvBase.classList.toggle("grayscale", compareGrayEl.checked);
 
-  compareMeta.innerHTML = buildDetailHtml(item, true);
-  wireTagClicks(compareMeta);
   findSimilarBtn.classList.remove("hidden");
   setModalLinks(item);
   compareDialog.showModal();
+  fillRecord(item.idx, compareMeta, item.score);
 }
 
 function setModalLinks(item) {
@@ -552,19 +680,23 @@ function setModalLinks(item) {
 function runKeywordQuery(rawQuery) {
   const q = String(rawQuery || "").trim();
   currentKeyword = q;
+  resultLimit = 48;
   keywordInput.value = q;
   exampleChips.forEach((b) => b.classList.remove("active"));
 
-  if (!q) {
+  const browsing = !q && statusFilterEl.value !== "any";
+  if (!q && !browsing) {
     showArchiveWall();
     return;
   }
 
   queryThumb.classList.add("hidden");
-  queryKicker.textContent = "KEYWORD SEARCH";
-  queryNameEl.textContent = `“${q}”`;
+  queryKicker.textContent = browsing ? "BROWSING BY STATUS" : "KEYWORD SEARCH";
+  queryNameEl.textContent = browsing ? statusFilterEl.options[statusFilterEl.selectedIndex].text : `“${q}”`;
   showResultsView("keyword");
-  showStatus(`Searching 36,877 wartime records for “${q}”…`, 40);
+  showResultSkeleton();
+  showStatus(browsing ? "Listing matching records…" : `Searching 36,877 wartime records for “${q}”…`, 40);
+  syncUrl();
 
   worker.postMessage({
     type: "keyword-search",
@@ -652,6 +784,8 @@ async function handleQueryBlob(blob, label) {
   queryNameEl.textContent = label;
 
   showResultsView("visual");
+  showResultSkeleton();
+  syncUrl();
   submitCurrentPhotoQuery();
 }
 
@@ -699,6 +833,8 @@ function searchFromArchiveItem(item, thumbUrl) {
 
   compareDialog.close();
   showResultsView("visual");
+  showResultSkeleton();
+  syncUrl();
   showStatus("Finding visually similar wartime photographs…", 50);
 
   worker.postMessage({
@@ -727,11 +863,11 @@ async function renderResults(msg) {
     resultsHeading.textContent = results.length
       ? `Showing top ${results.length} of ${totalMatches.toLocaleString()}`
       : "No matching records";
-    resultsHint.textContent = "Click any photograph for its visual analysis, translated provenance, or similar works.";
+    resultsHint.textContent = "Open a record to read its provenance, sale or seizure details, and sources.";
   } else {
     resultsEyebrow.textContent = `SEARCHED ${scanned.toLocaleString()} PHOTOGRAPHS`;
     resultsHeading.textContent = results.length ? "Closest matches" : "No matches for these filters";
-    resultsHint.textContent = "Click any photograph to compare side by side or open the original archive source.";
+    resultsHint.textContent = "Open a match to compare the photographs and read the archival record.";
   }
 
   resultsGrid.innerHTML = "";
@@ -754,7 +890,13 @@ async function renderResults(msg) {
     const img = document.createElement("img");
     img.alt = item.title;
     img.loading = "lazy";
-    frame.appendChild(img);
+    img.addEventListener("load", () => img.classList.add("loaded"), { once: true });
+    if (item.noImage) {
+      frame.classList.add("no-image");
+      frame.innerHTML = `<span>No photograph of the object in the source database</span>`;
+    } else {
+      frame.appendChild(img);
+    }
 
     if (mode === "visual" && item.score !== null) {
       const stamp = document.createElement("span");
@@ -763,20 +905,27 @@ async function renderResults(msg) {
       frame.appendChild(stamp);
     }
 
-    const archiveParts = [item.sourceLabel, item.objectTypeLabel].filter(Boolean);
-    const captionText = item.src === 0 ? [item.subtitle, item.visDesc].filter(Boolean).join(" — ") : item.visDesc || item.subtitle;
+    const statusText = STATUS_SHORT[item.statusCode] || "";
+    const flagText = item.flags && item.flags.includes("prior_unrecorded") ? "Prior owner unrecorded" : "";
 
     const text = document.createElement("div");
     text.className = "card-text";
     text.innerHTML = `
-      <div class="card-archive">${escapeHtml(archiveParts.join(" · "))}</div>
+      <div class="card-archive">${escapeHtml(item.sourceLabel)}</div>
       <h3 class="card-title">${escapeHtml(item.title)}</h3>
-      ${captionText ? `<p class="card-caption">${escapeHtml(captionText)}</p>` : ""}
+      ${item.subtitle ? `<p class="card-caption">${escapeHtml(item.subtitle)}</p>` : ""}
+      ${
+        statusText || flagText
+          ? `<p class="card-status">${statusText ? `<span class="st-dot st-${escapeHtml(item.statusCode)}"></span>${escapeHtml(statusText)}` : ""}${
+              statusText && flagText ? " · " : ""
+            }${escapeHtml(flagText)}</p>`
+          : ""
+      }
       <div class="card-links">
-        <button type="button" class="compare-btn">${mode === "visual" ? "Compare" : "Inspect"}</button>
+        <button type="button" class="compare-btn">${mode === "visual" ? "Compare" : "Open record"}</button>
         ${
           item.url
-            ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">Original archive ↗</a>`
+            ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">Source ↗</a>`
             : ""
         }
       </div>
@@ -796,10 +945,21 @@ async function renderResults(msg) {
     frame.addEventListener("click", openHandler);
     text.querySelector(".compare-btn").addEventListener("click", openHandler);
 
-    cardRefs.push({ item, img });
+    if (!item.noImage) cardRefs.push({ item, img });
   });
 
   resultsGrid.appendChild(frag);
+
+  if (mode === "keyword" && totalMatches > results.length) {
+    const more = document.createElement("div");
+    more.className = "results-more";
+    more.innerHTML = `<button type="button" class="btn-subtle">Show more (${(totalMatches - results.length).toLocaleString()} left)</button>`;
+    more.querySelector("button").addEventListener("click", () => {
+      resultLimit += 96;
+      worker.postMessage({ type: "filter", mode: "keyword", query: currentKeyword, dataBase: DATA_BASE, filters: getFilters() });
+    });
+    resultsGrid.appendChild(more);
+  }
 
   await thumbs.init();
   await Promise.all(
@@ -821,8 +981,8 @@ async function renderResults(msg) {
 worker.onmessage = (e) => {
   const msg = e.data;
   if (msg.type === "meta-ready") {
-    totalRecords = msg.manifest.count;
-    thumbs.init(msg.manifest.thumb_idx_file).catch(() => {});
+    totalRecords = msg.count;
+    thumbs.init().catch(() => {});
   } else if (msg.type === "index-progress") {
     if (currentMode === "visual") {
       showStatus(`Loading visual index (${msg.loadedMb} / ${msg.totalMb} MB)…`, msg.pct);
@@ -834,15 +994,16 @@ worker.onmessage = (e) => {
     showStatus(msg.text, msg.pct ?? null);
   } else if (msg.type === "model-ready") {
     showStatus("Analyzing photograph…", 80);
-  } else if (msg.type === "item-detail") {
-    const req = pendingItemRequests.get(msg.reqId);
-    if (req) {
-      pendingItemRequests.delete(msg.reqId);
-      req.resolve(msg.item);
+  } else if (msg.type === "sample") {
+    const done = pendingSamples.get(msg.reqId);
+    if (done) {
+      pendingSamples.delete(msg.reqId);
+      done(msg.items || []);
     }
   } else if (msg.type === "results") {
     renderResults(msg);
   } else if (msg.type === "error") {
+    resultsGrid.querySelectorAll(".result-card.skeleton").forEach((el) => el.remove());
     showStatus(`Something went wrong: ${msg.message}`, null);
   }
 };
@@ -853,6 +1014,27 @@ searchForm.addEventListener("submit", (e) => {
   e.preventDefault();
   clearTimeout(keywordDebounce);
   runKeywordQuery(keywordInput.value);
+});
+
+// Start loading the keyword-search data as soon as the visitor heads for the search box.
+let searchWarmed = false;
+function warmSearch() {
+  if (searchWarmed) return;
+  searchWarmed = true;
+  worker.postMessage({ type: "warm-search", dataBase: DATA_BASE });
+}
+keywordInput.addEventListener("focus", warmSearch);
+searchForm.addEventListener("pointerenter", warmSearch);
+
+// "/" jumps to the search box, as on historyproblems.com.
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+  const t = e.target;
+  if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+  if (compareDialog.open || aboutDialog.open) return;
+  e.preventDefault();
+  keywordInput.focus();
+  keywordInput.select();
 });
 
 keywordInput.addEventListener("input", () => {
@@ -902,7 +1084,7 @@ inlineArchiveLinks.forEach((btn) => {
   btn.addEventListener("click", () => {
     setActiveSource(btn.dataset.jumpArchive);
     showArchiveWall();
-    mosaicSection.scrollIntoView({ behavior: "smooth", block: "start" });
+    mosaicSection.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
   });
 });
 
@@ -919,16 +1101,16 @@ brandHome.addEventListener("click", (e) => {
   keywordInput.value = "";
   currentKeyword = "";
   showArchiveWall();
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  window.scrollTo({ top: 0, behavior: scrollBehavior() });
 });
 
 navArchive.addEventListener("click", () => {
   showArchiveWall();
-  mosaicSection.scrollIntoView({ behavior: "smooth", block: "start" });
+  mosaicSection.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
 });
 
 navSearch.addEventListener("click", () => {
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  window.scrollTo({ top: 0, behavior: scrollBehavior() });
   keywordInput.focus();
 });
 
@@ -946,9 +1128,34 @@ aspectFilterEl.addEventListener("change", triggerRefilter);
 handexOnlyEl.addEventListener("change", triggerRefilter);
 yearMinEl.addEventListener("change", triggerRefilter);
 yearMaxEl.addEventListener("change", triggerRefilter);
+statusFilterEl.addEventListener("change", () => {
+  syncUrl();
+  // With no query or photo, a status choice lists every matching record.
+  if (currentMode === "archive" && statusFilterEl.value !== "any") {
+    runKeywordQuery("");
+  } else {
+    triggerRefilter();
+  }
+});
 
 // Compare / Inspect modal controls
 dialogClose.addEventListener("click", () => compareDialog.close());
+compareDialog.addEventListener("close", () => {
+  if (compareDialog.open) return; // reopened for another record before this event fired
+  activeRecord = null;
+  if (location.hash.startsWith("#record=") && history.replaceState) {
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+});
+function openFromHash() {
+  const m = location.hash.match(/^#record=(\d+)$/);
+  if (!m) return;
+  const idx = Number(m[1]);
+  if (compareDialog.open && activeRecord && activeRecord.idx === idx) return;
+  openRecordByIdx(idx);
+}
+window.addEventListener("hashchange", openFromHash);
+openFromHash();
 compareDialog.addEventListener("click", (e) => {
   if (e.target === compareDialog) compareDialog.close();
 });
@@ -988,4 +1195,7 @@ findSimilarBtn.addEventListener("click", () => {
 updateFilterVisibility();
 navArchive.classList.add("active");
 loadMosaicWall();
-worker.postMessage({ type: "init", dataBase: DATA_BASE });
+new IntersectionObserver((entries) => {
+  if (entries.some((e) => e.isIntersecting)) loadMoreWall();
+}, { rootMargin: "600px 0px" }).observe(mosaicMore);
+restoreFromUrl();

@@ -35,6 +35,34 @@
           "value": "public, max-age=31536000, immutable"
         }
       ]
+    },
+    {
+      "source": "/og/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
+      "source": "/record.html",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/r/:idx/image.webp",
+      "destination": "/api/thumb?idx=:idx"
+    },
+    {
+      "source": "/r/:idx",
+      "destination": "/api/record?idx=:idx"
     }
   ]
 }
