@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>All photographs — The Wartime Art Index</title>
+    <meta
+      name="description"
+      content="All 36,877 photographs in the Wartime Art Index on one wall, arranged by likeness, archive and sale date, record status, subject, object type, artist or tone."
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/atlas.css" />
+  </head>
+  <body class="atlas-body">
+    <header class="atlas-bar">
+      <div class="atlas-bar-top">
+        <a href="/" class="brand-wordmark">THE WARTIME ART INDEX</a>
+        <p class="atlas-heading"><span id="atlas-count">36,877</span> photographs on one wall</p>
+        <a href="/" class="nav-link atlas-back">Search the index</a>
+      </div>
+      <div class="atlas-controls">
+        <div class="segmented compact" id="sort-btns" role="group" aria-label="Arrange by">
+          <button type="button" class="seg-btn active" data-sort="similarity" title="Photographs that look alike sit together">Likeness</button>
+          <button type="button" class="seg-btn" data-sort="archive" title="By archive, then sale year and catalogue">Archive &amp; year</button>
+          <button type="button" class="seg-btn" data-sort="status" title="By what the record says happened after 1945">Status</button>
+          <button type="button" class="seg-btn" data-sort="subject" title="By subject, as described by the AI pass">Subject</button>
+          <button type="button" class="seg-btn" data-sort="type" title="By kind of object">Object</button>
+          <button type="button" class="seg-btn" data-sort="artist" title="By artist's surname">Artist</button>
+          <button type="button" class="seg-btn" data-sort="tone" title="Black-and-white photographs dark to light, then colour by hue">Tone</button>
+        </div>
+        <label class="atlas-select">
+          <span class="visually-hidden">Archive</span>
+          <select id="atlas-source">
+            <option value="all">All archives</option>
+            <option value="0">Auction catalogues</option>
+            <option value="dhm">Linz &amp; Göring</option>
+            <option value="3">ERR Jeu de Paume</option>
+            <option value="4">Wikimedia lost art</option>
+          </select>
+        </label>
+        <label class="atlas-select">
+          <span class="visually-hidden">Status</span>
+          <select id="atlas-status">
+            <option value="any">Any status</option>
+            <option value="missing">Lost or missing after 1945</option>
+            <option value="not_restituted">No restitution recorded</option>
+            <option value="restituted">Restituted</option>
+            <option value="federal">German federal holdings</option>
+          </select>
+        </label>
+        <input id="atlas-find" class="atlas-find" type="search" placeholder="Highlight a name or word" autocomplete="off" />
+        <span id="atlas-match" class="atlas-match" aria-live="polite"></span>
+      </div>
+    </header>
+
+    <main id="atlas-stage" class="atlas-stage">
+      <canvas id="atlas-canvas" aria-label="Wall of all photographs. Drag to move, scroll or pinch to zoom, click a photograph to open its record."></canvas>
+      <div id="atlas-hires" class="atlas-hires" aria-hidden="true"></div>
+      <div id="atlas-labels" class="atlas-labels" aria-hidden="true"></div>
+      <div id="atlas-ring" class="atlas-ring hidden" aria-hidden="true"></div>
+      <div id="atlas-tip" class="atlas-tip hidden" role="tooltip"></div>
+      <p id="atlas-loading" class="atlas-loading">Loading the wall…</p>
+      <div class="atlas-zoom">
+        <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+        <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+        <button type="button" id="zoom-fit" aria-label="Show the whole wall">Fit</button>
+      </div>
+      <p class="atlas-hint" id="atlas-hint">Drag to move · scroll or pinch to zoom · click a photograph to open its record</p>
+    </main>
+
+    <aside id="atlas-panel" class="atlas-panel" aria-label="Record" hidden>
+      <div class="atlas-panel-head">
+        <div>
+          <p class="micro-label" id="panel-eyebrow"></p>
+          <h3 id="panel-title"></h3>
+        </div>
+        <button type="button" id="panel-close" class="modal-close" aria-label="Close">×</button>
+      </div>
+      <div class="atlas-panel-img"><img id="panel-img" alt="" /></div>
+      <div class="atlas-panel-actions">
+        <button type="button" class="text-action" id="panel-neighbours">Show what it sits next to by likeness</button>
+        <a class="text-action" id="panel-open" href="/">Open in the index (find similar)</a>
+      </div>
+      <div id="panel-record" class="atlas-panel-record"></div>
+    </aside>
+
+    <script type="module" src="/src/atlas.js"></script>
+  </body>
+</html>

@@ -1,0 +1,68 @@
+{
+ "count": 36877,
+ "small": {
+  "file": "atlas16.webp",
+  "tile": 16,
+  "cols": 192
+ },
+ "large": {
+  "files": [
+   "atlas32_0.webp",
+   "atlas32_1.webp",
+   "atlas32_2.webp"
+  ],
+  "tile": 32,
+  "cols": 128,
+  "per_sheet": 16384
+ },
+ "sim": {
+  "cols": 240,
+  "rows": 154
+ },
+ "key_size": 20,
+ "status_codes": [
+  "",
+  "missing",
+  "not_restituted",
+  "repatriated",
+  "restituted",
+  "federal",
+  "federal_sold",
+  "state",
+  "unknown",
+  "other"
+ ],
+ "types": [
+  "painting",
+  "drawing_print",
+  "sculpture",
+  "furniture",
+  "ceramics_porcelain",
+  "silver_metalwork",
+  "textile_tapestry",
+  "coins_medals",
+  "jewelry_miniature",
+  "decorative_other",
+  "no_artwork_placeholder"
+ ],
+ "subjects": [
+  "portrait",
+  "religious",
+  "mythology_history",
+  "genre_interior",
+  "landscape",
+  "cityscape",
+  "marine",
+  "animal",
+  "still_life",
+  "decorative_object",
+  "other"
+ ],
+ "sources": [
+  "German auction catalogues",
+  "Linz (Sonderauftrag Linz)",
+  "Göring collection",
+  "ERR Jeu de Paume",
+  "Wikimedia lost-art category"
+ ]
+}

@@ -619,6 +619,21 @@ self.onmessage = async (e) => {
       await loadMetadata(msg.dataBase || "/data");
       const item = hydrateItem(msg.idx, null);
       post({ type: "item-detail", reqId: msg.reqId, item });
+    } else if (msg.type === "sample") {
+      // random items for the endless homepage wall: archive and object-type filters only
+      await loadMetadata(msg.dataBase || "/data");
+      const n = meta.items.length;
+      const seen = new Set(msg.exclude || []);
+      const f = { source: msg.filters?.source, objectType: msg.filters?.objectType, yearMin: 0, yearMax: 9999 };
+      const items = [];
+      for (let tries = 0; items.length < msg.count && tries < msg.count * 80; tries++) {
+        const idx = Math.floor(Math.random() * n);
+        if (seen.has(idx) || !passesCommonFilters(idx, f)) continue;
+        seen.add(idx);
+        const lab = labels ? labels.items[idx] : null;
+        items.push({ idx, src: meta.items[idx][0], label: lab ? [lab[0], lab[1]].filter(Boolean).join(" — ") : `Record ${idx}` });
+      }
+      post({ type: "sample", reqId: msg.reqId, items });
     } else if (msg.type === "keyword-search") {
       await loadMetadata(msg.dataBase || "/data");
       runKeywordSearch(msg.query, msg.filters);

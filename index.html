@@ -17,6 +17,7 @@
         <nav class="header-nav" aria-label="Primary">
           <button type="button" class="nav-link" id="nav-search">Search</button>
           <button type="button" class="nav-link" id="nav-archive">Archive</button>
+          <a class="nav-link" href="/atlas.html">All photographs</a>
           <button type="button" class="nav-link" id="nav-about">About</button>
           <button
             type="button"
@@ -192,8 +193,14 @@
 
           <div id="mosaic-grid" class="mosaic-grid" aria-label="Random sample of indexed wartime artworks"></div>
 
+          <div id="mosaic-more" class="mosaic-more" aria-hidden="true">
+            <span class="mosaic-more-busy">Loading more photographs…</span>
+            <span class="mosaic-more-done">That is as far as this random wall goes.</span>
+          </div>
+
           <div class="mosaic-foot">
             <span id="mosaic-summary">Showing a random selection from 36,877 indexed archival photographs.</span>
+            <a class="text-action" href="/atlas.html">See all 36,877 on one wall</a>
             <button type="button" class="text-action" id="shuffle-more-btn">Shuffle wall</button>
           </div>
         </div>

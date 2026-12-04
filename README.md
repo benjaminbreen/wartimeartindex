@@ -34,7 +34,7 @@ npm run preview
 2. In Vercel, click **Add New → Project** and import the repository.
 3. Vercel automatically detects Vite (`npm run build`, output `dist/`) and applies `vercel.json` (immutable caching headers and `Accept-Ranges: bytes` for thumbnail shards).
 
-Every file in `public/data/` is under 18 MB (about 226 MB in total, including 37 record shards of about 1.3 MB each), below standard GitHub and Vercel static-asset limits.
+Every file in `public/data/` is under 18 MB (about 238 MB in total, including 37 record shards of about 1.3 MB each and about 15 MB for the all-photographs wall), below standard GitHub and Vercel static-asset limits.
 
 ## Rebuilding the Static Index
 
@@ -60,3 +60,22 @@ Each item has a record (`public/data/records/rNNN.json`, 1,000 per file, loaded 
 | 7 | `build_records.py` | Run again to merge the AI fields. |
 
 Nothing from step 6 is shown as fact: the site places it last in each record under an AI label.
+
+## The all-photographs wall
+
+`atlas.html` shows every item on one zoomable wall, drawn with WebGL2. Visitors can arrange it by likeness, archive and sale year, post-war status, subject, object type, artist or tone, and can dim everything except one archive, one status, or titles containing a word. Its data comes from `scripts/build_atlas.py`, which needs `umap-learn`:
+
+```bash
+uv venv --python 3.12 scripts/cache/.venv-atlas
+uv pip install --python scripts/cache/.venv-atlas/bin/python umap-learn pillow numpy
+scripts/cache/.venv-atlas/bin/python scripts/build_atlas.py
+```
+
+It writes:
+- a 16 px sprite sheet (about 2.9 MB) and three 32 px sheets (about 9 MB, loaded only on desktop);
+- per-item sort keys (`atlas_keys.bin`);
+- short titles for the hover captions (`atlas_titles.json`).
+
+The "likeness" arrangement puts the same DINOv2 embeddings that visual search uses through UMAP and snaps the result to a grid. Grouped arrangements lay out each group as its own likeness map. Run it again after `build_records.py` so statuses, subjects and titles stay in step; `--skip-umap` reuses the cached layout. Past about 56 px per tile, the page lays the regular 180 px thumbnails over the tiles on screen.
+
+The homepage wall starts with the bundled sample in `mosaic.bin`, then keeps adding random photographs from the whole collection as you scroll, up to 2,400.

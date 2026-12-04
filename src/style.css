@@ -587,6 +587,39 @@ select {
   outline: none;
 }
 
+.mosaic-tile.loading {
+  background: color-mix(in srgb, var(--line) 55%, var(--paper));
+}
+
+.mosaic-tile img:not([src]) {
+  visibility: hidden;
+}
+
+.mosaic-more {
+  min-height: 1px;
+  margin-top: 14px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mosaic-more > span {
+  display: none;
+}
+
+.mosaic-more.busy .mosaic-more-busy,
+.mosaic-more.done .mosaic-more-done {
+  display: inline;
+}
+
+a.nav-link {
+  text-decoration: none;
+}
+
+.mosaic-foot a.text-action {
+  margin-left: auto;
+}
+
 .mosaic-foot {
   margin-top: 18px;
   padding-top: 14px;

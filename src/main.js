@@ -45,6 +45,7 @@ const mosaicCaption = document.getElementById("mosaic-caption");
 const mosaicSummary = document.getElementById("mosaic-summary");
 const shuffleBtn = document.getElementById("shuffle-btn");
 const shuffleMoreBtn = document.getElementById("shuffle-more-btn");
+const mosaicMore = document.getElementById("mosaic-more");
 
 // Results Section
 const resultsSection = document.getElementById("results-section");
@@ -294,6 +295,107 @@ function filterMosaicPool() {
   });
 }
 
+function makeMosaicTile(tile) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "mosaic-tile";
+  btn.title = tile.label;
+  btn.setAttribute("aria-label", tile.label);
+
+  const img = document.createElement("img");
+  img.alt = tile.label;
+  img.decoding = "async";
+  if (tile.url) img.src = tile.url;
+  else {
+    btn.classList.add("loading");
+    thumbs
+      .getUrl(tile.idx)
+      .then((u) => {
+        if (u) {
+          tile.url = u;
+          img.src = u;
+        }
+      })
+      .catch(() => {})
+      .finally(() => btn.classList.remove("loading"));
+  }
+  btn.appendChild(img);
+
+  btn.addEventListener("mouseenter", () => {
+    mosaicCaption.textContent = tile.label;
+  });
+  btn.addEventListener("focus", () => {
+    mosaicCaption.textContent = tile.label;
+  });
+  btn.addEventListener("click", () => openArchiveTileModal(tile));
+  return btn;
+}
+
+/* Endless wall: past the instant first screen, keep adding random photographs from the whole
+   collection (thumbnails fetched by byte range) until WALL_MAX, then point to the full wall. */
+const WALL_BATCH = 120;
+const WALL_MAX = 2400;
+let wallShown = new Set();
+let wallLoading = false;
+let wallExhausted = false;
+let wallGeneration = 0;
+const pendingSamples = new Map();
+
+function requestSample(count) {
+  return new Promise((resolve) => {
+    const reqId = nextReqId++;
+    pendingSamples.set(reqId, resolve);
+    worker.postMessage({
+      type: "sample",
+      reqId,
+      count,
+      exclude: [...wallShown],
+      filters: { source: currentSource, objectType: currentObjType },
+      dataBase: DATA_BASE,
+    });
+  });
+}
+
+async function loadMoreWall() {
+  if (wallLoading || wallExhausted || currentMode !== "archive" || wallShown.size >= WALL_MAX || !mosaicTiles.length) return;
+  wallLoading = true;
+  const gen = wallGeneration;
+  mosaicMore.classList.add("busy");
+  try {
+    const items = await requestSample(Math.min(WALL_BATCH, WALL_MAX - wallShown.size));
+    if (gen !== wallGeneration) return;
+    const frag = document.createDocumentFragment();
+    for (const it of items) {
+      wallShown.add(it.idx);
+      frag.appendChild(makeMosaicTile({ idx: it.idx, src: it.src, label: it.label, url: "" }));
+    }
+    mosaicGrid.appendChild(frag);
+    updateWallSummary();
+    if (!items.length) wallExhausted = true;
+  } finally {
+    wallLoading = false;
+    mosaicMore.classList.remove("busy");
+    const done = wallExhausted || wallShown.size >= WALL_MAX;
+    mosaicMore.classList.toggle("done", done);
+    // keep filling if the sentinel is still on screen
+    if (gen === wallGeneration && !done) {
+      const r = mosaicMore.getBoundingClientRect();
+      if (r.top < window.innerHeight + 600) setTimeout(loadMoreWall, 50);
+    }
+  }
+}
+
+function updateWallSummary() {
+  const sourceNames = {
+    all: `${totalRecords.toLocaleString()} indexed wartime photographs`,
+    gs: "German auction catalogues (1933–1945)",
+    dhm: "Linz & Göring archives",
+    err: "ERR & wartime loss lists",
+  };
+  const typeSuffix = currentObjType === "all" ? "" : ` · ${currentObjType}`;
+  mosaicSummary.textContent = `Showing ${mosaicGrid.querySelectorAll(".mosaic-tile").length.toLocaleString()} random objects from ${sourceNames[currentSource] || sourceNames.all}${typeSuffix}.`;
+}
+
 function renderMosaicWall(shuffle = true) {
   const pool = filterMosaicPool().slice();
   if (!pool.length) {
@@ -310,43 +412,17 @@ function renderMosaicWall(shuffle = true) {
 
   const shown = pool.slice(0, Math.min(MOSAIC_DISPLAY_COUNT, pool.length));
   const frag = document.createDocumentFragment();
+  for (const tile of shown) frag.appendChild(makeMosaicTile(tile));
 
-  for (const tile of shown) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "mosaic-tile";
-    btn.title = tile.label;
-    btn.setAttribute("aria-label", tile.label);
-
-    const img = document.createElement("img");
-    img.src = tile.url;
-    img.alt = tile.label;
-    img.decoding = "async";
-    btn.appendChild(img);
-
-    btn.addEventListener("mouseenter", () => {
-      mosaicCaption.textContent = tile.label;
-    });
-    btn.addEventListener("focus", () => {
-      mosaicCaption.textContent = tile.label;
-    });
-    btn.addEventListener("click", () => openArchiveTileModal(tile));
-
-    frag.appendChild(btn);
-  }
-
+  wallGeneration++;
+  wallLoading = false;
+  wallExhausted = false;
+  wallShown = new Set(shown.map((t) => t.idx));
+  mosaicMore.classList.remove("done");
   mosaicGrid.innerHTML = "";
   mosaicGrid.appendChild(frag);
   mosaicCaption.textContent = "Click any object to read its visual analysis or find similar works";
-
-  const sourceNames = {
-    all: `${totalRecords.toLocaleString()} indexed wartime photographs`,
-    gs: "German auction catalogues (1933–1945)",
-    dhm: "Linz & Göring archives",
-    err: "ERR & wartime loss lists",
-  };
-  const typeSuffix = currentObjType === "all" ? "" : ` · ${currentObjType}`;
-  mosaicSummary.textContent = `Showing ${shown.length} random objects from ${sourceNames[currentSource] || sourceNames.all}${typeSuffix}.`;
+  updateWallSummary();
 }
 
 function fetchItemDetail(idx) {
@@ -844,6 +920,12 @@ worker.onmessage = (e) => {
     showStatus(msg.text, msg.pct ?? null);
   } else if (msg.type === "model-ready") {
     showStatus("Analyzing photograph…", 80);
+  } else if (msg.type === "sample") {
+    const done = pendingSamples.get(msg.reqId);
+    if (done) {
+      pendingSamples.delete(msg.reqId);
+      done(msg.items || []);
+    }
   } else if (msg.type === "item-detail") {
     const req = pendingItemRequests.get(msg.reqId);
     if (req) {
@@ -1022,4 +1104,7 @@ findSimilarBtn.addEventListener("click", () => {
 updateFilterVisibility();
 navArchive.classList.add("active");
 loadMosaicWall();
+new IntersectionObserver((entries) => {
+  if (entries.some((e) => e.isIntersecting)) loadMoreWall();
+}, { rootMargin: "600px 0px" }).observe(mosaicMore);
 worker.postMessage({ type: "init", dataBase: DATA_BASE });
