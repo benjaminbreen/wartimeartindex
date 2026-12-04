@@ -33,7 +33,7 @@ npm run preview
 1. Initialize and push this directory to a GitHub repository.
 2. In Vercel, click **Add New → Project** and import the repository.
 3. Vercel automatically detects Vite (`npm run build`, output `dist/`) and applies `vercel.json` (immutable caching headers and `Accept-Ranges: bytes` for thumbnail shards).
-4. The site's address, `https://wartimeartindex.app`, is used for `sitemap.xml`, canonical links and link-preview images. To build for another address, set the environment variable `SITE_URL`.
+4. The site's address, `https://www.wartimeartindex.app`, is used for `sitemap.xml`, canonical links and link-preview images. To build for another address, set the environment variable `SITE_URL`.
 
 Every file in `public/data/` is under 21 MB (369 record shards of about 130 KB each, and about 15 MB for the all-photographs wall), below standard GitHub and Vercel static-asset limits.
 

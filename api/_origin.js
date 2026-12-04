@@ -9,7 +9,7 @@ export function originOf(request) {
 
 // Canonical address used in links and preview tags, whichever host served the request.
 export function siteUrl() {
-  return (process.env.SITE_URL || "https://wartimeartindex.app").replace(/\/$/, "");
+  return (process.env.SITE_URL || "https://www.wartimeartindex.app").replace(/\/$/, "");
 }
 
 // /data/* is cached as immutable, so each deployment asks for its own copy.

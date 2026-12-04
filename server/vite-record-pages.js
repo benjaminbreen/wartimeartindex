@@ -15,7 +15,7 @@ import { parseThumbEntry, recordThumb, renderRecordPage, sitemapXml, thumbShardN
 const ROOT = resolve(import.meta.dirname, "..");
 const DATA = join(ROOT, "public", "data");
 
-export const DEFAULT_SITE_URL = "https://wartimeartindex.app";
+export const DEFAULT_SITE_URL = "https://www.wartimeartindex.app";
 
 export function siteUrlFromEnv() {
   return (process.env.SITE_URL || DEFAULT_SITE_URL).replace(/\/$/, "");
