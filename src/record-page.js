@@ -1,0 +1,57 @@
+/* Behaviour for a record's own page (/r/<idx>). The page is complete without this script:
+   it only adds the theme toggle, copy buttons, tag links, the image fade-in and the "/" shortcut. */
+
+import { loadRecord, recordCitation } from "./records.js";
+import { DATA_BASE } from "./data.js";
+
+const article = document.querySelector(".record-layout");
+const idx = article ? Number(article.dataset.idx) : NaN;
+
+document.getElementById("theme-toggle")?.addEventListener("click", () => {
+  const isDark = document.documentElement.classList.toggle("dark");
+  localStorage.setItem("wartime-art-theme", isDark ? "dark" : "light");
+});
+
+const img = document.querySelector(".record-figure img");
+if (img) {
+  if (img.complete && img.naturalWidth) img.classList.add("loaded");
+  else img.addEventListener("load", () => img.classList.add("loaded"), { once: true });
+  img.addEventListener("error", () => img.closest(".record-figure")?.classList.add("no-photo"), { once: true });
+}
+
+// AI tags search the index.
+document.querySelectorAll(".tag-chip[data-tag]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    location.href = `/?q=${encodeURIComponent(btn.dataset.tag)}`;
+  });
+});
+
+async function copy(btn, text) {
+  const note = document.querySelector(".rec-copied");
+  try {
+    await navigator.clipboard.writeText(text);
+    if (note) note.textContent = "Copied";
+  } catch {
+    if (note) note.textContent = text;
+  }
+  if (note) setTimeout(() => (note.textContent = ""), 2500);
+}
+
+document.querySelectorAll("[data-action]").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    const link = location.origin + location.pathname;
+    if (btn.dataset.action === "copy-link") return copy(btn, link);
+    if (btn.dataset.action === "copy-citation" && Number.isInteger(idx)) {
+      const rec = await loadRecord(DATA_BASE, idx).catch(() => null);
+      if (rec) copy(btn, recordCitation(rec, link));
+    }
+  });
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+  const t = e.target;
+  if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+  e.preventDefault();
+  location.href = "/?focus=search";
+});

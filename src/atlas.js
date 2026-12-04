@@ -8,9 +8,9 @@
  * sweep. Grouped arrangements lay out each group as its own small similarity map.
  */
 import { ThumbnailStore } from "./thumbs.js";
-import { loadRecord, renderRecord, recordTitle, recordEyebrow, recordCitation } from "./records.js";
+import { loadRecord, renderRecord, recordTitle, recordEyebrow, recordCitation, recordPagePath } from "./records.js";
 
-const DATA_BASE = (import.meta.env.VITE_DATA_BASE_URL || "/data").replace(/\/$/, "");
+import { DATA_BASE, dataUrl } from "./data.js";
 const KEY_SIZE = 20;
 const ANIM_SECONDS = 1.7; // sweep delay (up to 0.7) + per-tile move (1.0)
 const HIRES_AT = 56; // css px per tile before regular thumbnails are laid over
@@ -71,7 +71,7 @@ const loadingEl = $("atlas-loading");
 const panel = $("atlas-panel");
 const matchEl = $("atlas-match");
 
-if (localStorage.getItem("wartime-art-theme") === "dark") document.documentElement.classList.add("dark");
+// The theme is applied by the inline script in <head>, before first paint.
 
 // ---------------------------------------------------------------- state
 let N = 0;
@@ -863,7 +863,7 @@ async function openPanel(i) {
   const { t } = describe(i);
   $("panel-eyebrow").textContent = SOURCE_LABELS[srcOf(i)].toUpperCase();
   $("panel-title").textContent = t;
-  $("panel-open").href = `/#record=${i}`;
+  $("panel-open").href = recordPagePath(i);
   const img = $("panel-img");
   img.removeAttribute("src");
   thumbs.getUrl(i).then((u) => {
@@ -880,7 +880,7 @@ async function openPanel(i) {
     box.innerHTML = renderRecord(rec);
     box.querySelectorAll("[data-action]").forEach((btn) =>
       btn.addEventListener("click", async () => {
-        const link = `${location.origin}/#record=${i}`;
+        const link = `${location.origin}${recordPagePath(i)}`;
         const text = btn.dataset.action === "copy-citation" ? recordCitation(panelRec, link) : link;
         try {
           await navigator.clipboard.writeText(text);
@@ -926,8 +926,8 @@ async function boot() {
     return;
   }
   const [inf, kb] = await Promise.all([
-    fetch(`${DATA_BASE}/atlas.json`).then((r) => r.json()),
-    fetch(`${DATA_BASE}/atlas_keys.bin`).then((r) => r.arrayBuffer()),
+    fetch(dataUrl("atlas.json")).then((r) => r.json()),
+    fetch(dataUrl("atlas_keys.bin")).then((r) => r.arrayBuffer()),
   ]);
   info = inf;
   N = info.count;
@@ -939,7 +939,7 @@ async function boot() {
     simY[i] = Math.floor(simCell(i) / info.sim.cols);
   }
   $("atlas-count").textContent = N.toLocaleString();
-  const smallP = loadImage(`${DATA_BASE}/${info.small.file}`);
+  const smallP = loadImage(dataUrl(info.small.file));
   initGL();
   resize();
   const small = await smallP;
@@ -951,7 +951,7 @@ async function boot() {
   canvas.classList.add("ready");
   requestAnimationFrame(frame);
 
-  fetch(`${DATA_BASE}/atlas_titles.json`)
+  fetch(dataUrl("atlas_titles.json"))
     .then((r) => r.json())
     .then((t) => {
       titles = t;
@@ -962,7 +962,7 @@ async function boot() {
   // 32 px sheets: desktop-class GPUs only (about 150 MB of texture memory)
   const big = gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 4096 && !matchMedia("(pointer: coarse)").matches;
   if (big) {
-    Promise.all(info.large.files.map((f) => loadImage(`${DATA_BASE}/${f}`)))
+    Promise.all(info.large.files.map((f) => loadImage(dataUrl(f))))
       .then((bitmaps) => {
         bitmaps.forEach((b, k) => (tex.l[k] = uploadTexture(1 + k, b)));
         for (let k = bitmaps.length; k < 3; k++) uploadTexture(1 + k, bitmaps[0]);

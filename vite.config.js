@@ -1,7 +1,31 @@
-import { resolve } from "node:path";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { defineConfig } from "vite";
+import { recordPagesPlugin } from "./server/vite-record-pages.js";
+
+/* /data/* is served with a one-year immutable cache, so every data URL carries ?v=<hash of the
+   data files>. Rebuilding any data file changes the hash, and returning visitors fetch the new copy. */
+function hashDataDir(dir) {
+  const h = createHash("sha1");
+  const walk = (d) => {
+    for (const name of readdirSync(d).sort()) {
+      const p = join(d, name);
+      if (statSync(p).isDirectory()) walk(p);
+      else h.update(name).update(readFileSync(p));
+    }
+  };
+  walk(dir);
+  return h.digest("hex").slice(0, 10);
+}
+
+const DATA_VERSION = hashDataDir(resolve(__dirname, "public/data"));
 
 export default defineConfig({
+  define: {
+    __DATA_VERSION__: JSON.stringify(DATA_VERSION),
+  },
+  plugins: [recordPagesPlugin()],
   build: {
     target: "es2022",
     sourcemap: false,
@@ -9,6 +33,8 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, "index.html"),
         atlas: resolve(__dirname, "atlas.html"),
+        record: resolve(__dirname, "record.html"),
+        notfound: resolve(__dirname, "404.html"),
       },
     },
   },

@@ -11,7 +11,7 @@ Inputs (all local):
   - scripts/cache/visual_descriptions.jsonl       earlier image-only AI pass (fallback only)
 
 Outputs:
-  - public/data/records/r000.json ...             full records, 1,000 per shard, loaded on demand
+  - public/data/records/r000.json ...             full records, 100 per shard, loaded on demand
   - public/data/labels.json                       compact per-item fields for the grid, filters and search
 
 Every field says where it came from. Archival text is kept verbatim; translations and AI
@@ -29,7 +29,7 @@ APP_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = APP_DIR / "public" / "data"
 CACHE = APP_DIR / "scripts" / "cache"
 PILOT = Path("/Users/benbreen/Code/Historical Mysteries/lost-art-photographs-pilot-2026-11-30")
-SHARD = 1000
+SHARD = 100
 
 # ---------------------------------------------------------------------------
 # Vocabularies (German archival terms -> English)

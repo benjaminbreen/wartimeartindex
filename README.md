@@ -33,8 +33,15 @@ npm run preview
 1. Initialize and push this directory to a GitHub repository.
 2. In Vercel, click **Add New → Project** and import the repository.
 3. Vercel automatically detects Vite (`npm run build`, output `dist/`) and applies `vercel.json` (immutable caching headers and `Accept-Ranges: bytes` for thumbnail shards).
+4. The site's address, `https://wartimeartindex.app`, is used for `sitemap.xml`, canonical links and link-preview images. To build for another address, set the environment variable `SITE_URL`.
 
-Every file in `public/data/` is under 18 MB (about 238 MB in total, including 37 record shards of about 1.3 MB each and about 15 MB for the all-photographs wall), below standard GitHub and Vercel static-asset limits.
+Every file in `public/data/` is under 21 MB (369 record shards of about 130 KB each, and about 15 MB for the all-photographs wall), below standard GitHub and Vercel static-asset limits.
+
+Data URLs carry `?v=<hash of public/data>`, computed at build time in `vite.config.js`. `/data/*` is cached as immutable for a year, so any rebuilt data file reaches returning visitors under a new URL.
+
+### Record pages
+
+Each record has its own page at `/r/<idx>`, with its own title, description, link-preview tags and structured data, readable without JavaScript. Vercel renders it on first request with `api/record.js` and keeps it in the CDN cache until the next deployment; `/r/<idx>/image.webp` (`api/thumb.js`) cuts the thumbnail out of the packed shards. Both use `server/record-page.js`, which the dev and preview servers also use, so `npm run dev` serves the same pages. The functions read the deployment's own static files over HTTP, so they need the deployment to be publicly reachable (turn off Vercel Deployment Protection for previews, or test record pages on production).
 
 ## Rebuilding the Static Index
 
@@ -43,11 +50,15 @@ If you add new archives to the offline pilot workspace, rebuild the web data sha
 ```bash
 python3 scripts/build_web_index.py
 python3 scripts/build_mosaic.py
+python3 scripts/build_search_files.py   # items.json and search.json, after any change to meta, labels or enrichment
+python3 scripts/build_social_card.py    # public/og/home.jpg, the home page's link-preview image
 ```
+
+The browser loads only what each feature needs: the wall loads `mosaic.json` and `mosaic.bin`; the first search or filtered wall loads `items.json` (result-card fields, about 1.5 MB compressed); keyword search adds `search.json` (about 4 MB compressed); visual search and "find similar" add the embeddings (about 28 MB) and, for an uploaded photo, the model.
 
 ## Building the records
 
-Each item has a record (`public/data/records/rNNN.json`, 1,000 per file, loaded on demand) and a compact row in `public/data/labels.json` used for result titles, the status filter and keyword search. The records are assembled from cached source data in `scripts/cache/` (not committed). Run the steps in this order; each one can be stopped and resumed.
+Each item has a record (`public/data/records/rNNN.json`, 100 per file, loaded on demand) and a compact row in `public/data/labels.json` used for result titles, the status filter and keyword search. The records are assembled from cached source data in `scripts/cache/` (not committed). Run the steps in this order; each one can be stopped and resumed.
 
 | Step | Script | What it does |
 | --- | --- | --- |
@@ -58,6 +69,7 @@ Each item has a record (`public/data/records/rNNN.json`, 1,000 per file, loaded 
 | 5 | `build_records.py` | Builds the record shards and `labels.json`: splits the Linz/Göring provenance strings into events, derives a status (missing, restituted, held by the Federal Republic, etc.), translates fixed vocabularies, and attaches captions and catalogue text. |
 | 6 | `enrich_records_ai.py --sources dhm,err,gs,wiki` | One request per record with the record text and one image. Answers are checked (fixed vocabularies, artist named in the title, no measurement tags) and stored with any problems found. Needs `OPENAI_API_KEY`. |
 | 7 | `build_records.py` | Run again to merge the AI fields. |
+| 8 | `build_search_files.py` | Rebuilds `items.json` and `search.json` from `meta.json`, `labels.json` and `enrichment.json`. |
 
 Nothing from step 6 is shown as fact: the site places it last in each record under an AI label.
 

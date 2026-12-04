@@ -8,6 +8,8 @@
       name="description"
       content="Search 36,877 wartime photographs from 1933–1945 German auction catalogues, the Linz and Göring archives, and Nazi-era loss lists by keyword or by uploading a photo."
     />
+    <!--page-path:/-->
+    <!--head:common-->
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
@@ -72,7 +74,9 @@
                   class="keyword-input"
                   placeholder="Search an artist, owner, title, lot… or drop a photo"
                   aria-label="Search artworks by keyword"
+                  aria-keyshortcuts="/"
                 />
+                <kbd class="kbd-hint" title="Press / to search">/</kbd>
               </div>
               <div class="capsule-actions">
                 <button type="button" id="choose-photo-btn" class="capsule-btn">CHOOSE PHOTO</button>
@@ -195,7 +199,6 @@
 
           <div id="mosaic-more" class="mosaic-more" aria-hidden="true">
             <span class="mosaic-more-busy">Loading more photographs…</span>
-            <span class="mosaic-more-done">That is as far as this random wall goes.</span>
           </div>
 
           <div class="mosaic-foot">
@@ -360,6 +363,7 @@
           <button type="button" id="find-similar-btn" class="btn-primary hidden">Find visually similar</button>
         </div>
         <div class="modal-foot-right">
+          <a id="cmp-page-link" href="#" class="btn-subtle hidden">Full record page</a>
           <a id="cmp-cat-link" href="#" target="_blank" rel="noopener" class="btn-subtle hidden">Full catalogue ↗</a>
           <a id="cmp-ext-link" href="#" target="_blank" rel="noopener" class="btn-primary">Open archive record ↗</a>
         </div>

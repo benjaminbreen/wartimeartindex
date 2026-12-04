@@ -2,17 +2,19 @@
  * Full archival records: loading and rendering the record panel.
  *
  * Records are built offline by scripts/build_records.py and served as JSON shards of
- * 1,000 items (public/data/records/rNNN.json). Each field keeps its source: archival
+ * 100 items (public/data/records/rNNN.json). Each field keeps its source: archival
  * text is shown verbatim, translations and OCR are labelled, and AI text comes last.
  */
 
-const SHARD = 1000;
+import { dataUrl } from "./data.js";
+
+export const SHARD = 100;
 const shardCache = new Map();
 
 export async function loadRecord(dataBase, idx) {
   const s = Math.floor(idx / SHARD);
   if (!shardCache.has(s)) {
-    const url = `${dataBase}/records/r${String(s).padStart(3, "0")}.json`;
+    const url = dataUrl(`records/r${String(s).padStart(3, "0")}.json`, dataBase);
     shardCache.set(
       s,
       fetch(url).then((r) => {
@@ -410,4 +412,9 @@ export function renderRecord(rec) {
       <span class="rec-copied" aria-live="polite"></span>
     </div>
   </div>`;
+}
+
+/** Path of the record's own page. */
+export function recordPagePath(idx) {
+  return `/r/${idx}`;
 }

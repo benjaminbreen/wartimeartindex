@@ -4,7 +4,7 @@
  * Includes a safe fallback if a proxy or dev server returns HTTP 200 instead of 206.
  */
 
-const CACHE_NAME = "pvi-data-v5";
+import { DATA_CACHE as CACHE_NAME, dataUrl } from "./data.js";
 
 export class ThumbnailStore {
   constructor(dataBase) {
@@ -19,7 +19,7 @@ export class ThumbnailStore {
     if (this.idxView) return;
     if (this.initPromise) return this.initPromise;
     this.initPromise = (async () => {
-      const url = `${this.dataBase}/${thumbIdxFile}`;
+      const url = dataUrl(thumbIdxFile, this.dataBase);
       const buf = await fetchCachedBuffer(url);
       this.idxView = new DataView(buf);
     })();
@@ -50,7 +50,7 @@ export class ThumbnailStore {
     }
 
     const shardName = `thumbs_${String(shard).padStart(2, "0")}.bin`;
-    const url = `${this.dataBase}/${shardName}`;
+    const url = dataUrl(shardName, this.dataBase);
     const res = await fetch(url, {
       headers: {
         Range: `bytes=${offset}-${offset + length - 1}`,

@@ -7,12 +7,20 @@
  * Runs 100% locally in the user's browser; uploaded images never leave the device.
  */
 
-import { AutoImageProcessor, AutoModel, RawImage, env } from "@huggingface/transformers";
+import { DATA_CACHE, dataUrl, pruneDataCaches } from "./data.js";
 
-env.allowLocalModels = false;
-env.useBrowserCache = true;
+// transformers.js (~860 KB) is imported only when someone searches with a photograph.
+let transformers = null;
+async function loadTransformers() {
+  if (!transformers) {
+    transformers = await import("@huggingface/transformers");
+    transformers.env.allowLocalModels = false;
+    transformers.env.useBrowserCache = true;
+  }
+  return transformers;
+}
 
-const DATA_CACHE = "pvi-data-v5";
+pruneDataCaches();
 const INV_127 = 1.0 / 127.0;
 
 const TYPE_LABELS = {
@@ -54,22 +62,27 @@ const DECORATIVE_TYPES = new Set([
 
 let dataBase = "/data";
 let manifest = null;
-let meta = null;
-let enrichment = null; // Optional enrichment.json (image-only AI descriptions; low trust)
-let labels = null; // labels.json: per-item title, subtitle, status, flags, search text (built from the records)
+// items.json (scripts/build_search_files.py): source fields per item (items), catalogues (cats), and
+// lab = [title, subtitle, status, flags, record type, image-only type, image-only title] per item.
+let data = null;
 let embBytes = null; // Int8Array of length N * 768
 let scales = null; // Float32Array of length N
-let searchCorpus = null; // Pre-lowercased concatenated strings for instant keyword search
+// search.json: lower-case text per item, record text first, then \u0001 and image-only AI text.
+let searchCorpus = null;
 let dim = 768;
 let count = 0;
-let placeholderTypeId = -1;
 
 let processor = null;
 let model = null;
 let modelBackend = "wasm";
 let modelReady = false;
 let indexReady = false;
-let metaReady = false;
+
+// Each file is fetched once: later requests wait on the same promise.
+let itemsPromise = null;
+let searchPromise = null;
+let indexPromise = null;
+let manifestPromise = null;
 
 let lastQueryVec = null;
 let lastQueryAspect = 1.0;
@@ -135,64 +148,80 @@ async function fetchCachedWithProgress(url, onProgress) {
   return out.buffer;
 }
 
-function buildSearchCorpus() {
-  searchCorpus = new Array(count);
-  const vis = enrichment ? enrichment.vis : null;
-  for (let i = 0; i < count; i++) {
-    const parts = [];
-    if (labels && labels.items[i]) parts.push(labels.items[i][4]);
-    // Image-only AI text helps find visual motifs ("horse", "ship"); it ranks below record text.
-    if (vis && vis[i]) {
-      const [, , , ti, desc, tagsStr] = vis[i];
-      parts.push(ti, desc, tagsStr);
-    }
-    const src = meta.items[i][0];
-    if (src === 0) {
-      const cat = meta.cats[meta.items[i][1]];
-      parts.push(cat[1], cat[2], String(cat[3] || ""), "auction");
-    } else if (src === 1) parts.push("linz");
-    else if (src === 2) parts.push("goering göring");
-    else if (src === 3) parts.push("err jeu de paume");
-    searchCorpus[i] = parts.filter(Boolean).join(" ").toLowerCase();
-  }
+function decodeJson(buf) {
+  return JSON.parse(new TextDecoder().decode(buf));
 }
 
-async function loadMetadata(base) {
-  if (metaReady) return;
-  dataBase = base.replace(/\/$/, "");
-
-  const [manBuf, metaBuf, enrBuf, labBuf] = await Promise.all([
-    fetchCachedWithProgress(`${dataBase}/manifest.json`),
-    fetchCachedWithProgress(`${dataBase}/meta.json`),
-    fetchCachedWithProgress(`${dataBase}/enrichment.json`).catch(() => null),
-    fetchCachedWithProgress(`${dataBase}/labels.json`).catch(() => null),
-  ]);
-
-  manifest = JSON.parse(new TextDecoder().decode(manBuf));
-  meta = JSON.parse(new TextDecoder().decode(metaBuf));
-  if (enrBuf) {
-    enrichment = JSON.parse(new TextDecoder().decode(enrBuf));
-    placeholderTypeId = enrichment.types.indexOf("no_artwork_placeholder");
-  }
-  if (labBuf) labels = JSON.parse(new TextDecoder().decode(labBuf));
-
-  dim = manifest.dim;
-  count = manifest.count;
-  buildSearchCorpus();
-  metaReady = true;
-
-  post({
-    type: "meta-ready",
-    manifest,
-    typeCounts: enrichment ? enrichment.type_counts : null,
-  });
+function setBase(base) {
+  if (base) dataBase = base.replace(/\/$/, "");
 }
 
-async function loadIndex(base) {
-  await loadMetadata(base);
-  if (indexReady) return;
+function loadManifest() {
+  if (!manifestPromise) {
+    manifestPromise = fetchCachedWithProgress(dataUrl("manifest.json", dataBase))
+      .then((buf) => {
+        manifest = decodeJson(buf);
+        dim = manifest.dim;
+        return manifest;
+      })
+      .catch((e) => {
+        manifestPromise = null;
+        throw e;
+      });
+  }
+  return manifestPromise;
+}
 
-  const scalesBuf = await fetchCachedWithProgress(`${dataBase}/${manifest.scales_file}`);
+/** Fields for result cards, filters and the filtered wall (items.json, ~1.5 MB compressed). */
+function loadItems(base) {
+  setBase(base);
+  if (!itemsPromise) {
+    itemsPromise = fetchCachedWithProgress(dataUrl("items.json", dataBase))
+      .then((buf) => {
+        data = decodeJson(buf);
+        count = data.count;
+        post({ type: "meta-ready", count, typeCounts: data.type_counts });
+      })
+      .catch((e) => {
+        itemsPromise = null;
+        throw e;
+      });
+  }
+  return itemsPromise;
+}
+
+/** Keyword search text (search.json), on top of the item fields. */
+function loadSearch(base) {
+  setBase(base);
+  if (!searchPromise) {
+    searchPromise = Promise.all([loadItems(), fetchCachedWithProgress(dataUrl("search.json", dataBase))])
+      .then(([, buf]) => {
+        searchCorpus = decodeJson(buf);
+      })
+      .catch((e) => {
+        searchPromise = null;
+        throw e;
+      });
+  }
+  return searchPromise;
+}
+
+/** Image embeddings for visual search (~28 MB); loaded only when visual search is used. */
+function loadIndex(base) {
+  setBase(base);
+  if (!indexPromise) {
+    indexPromise = buildIndex().catch((e) => {
+      indexPromise = null;
+      throw e;
+    });
+  }
+  return indexPromise;
+}
+
+async function buildIndex() {
+  await Promise.all([loadItems(), loadManifest()]);
+
+  const scalesBuf = await fetchCachedWithProgress(dataUrl(manifest.scales_file, dataBase));
   scales = new Float32Array(scalesBuf);
 
   embBytes = new Int8Array(count * dim);
@@ -204,7 +233,7 @@ async function loadIndex(base) {
   const tasks = manifest.emb_shards.map((shard, idx) => {
     const destByteOffset = rowOffset * dim;
     rowOffset += shard.rows;
-    return fetchCachedWithProgress(`${dataBase}/${shard.file}`, (loaded) => {
+    return fetchCachedWithProgress(dataUrl(shard.file, dataBase), (loaded) => {
       shardLoaded[idx] = loaded;
       const sum = shardLoaded.reduce((a, b) => a + b, 0);
       const pct = Math.min(99, Math.round((sum / totalBytes) * 100));
@@ -231,6 +260,8 @@ async function loadIndex(base) {
 
 async function ensureModel() {
   if (modelReady) return;
+  await loadManifest();
+  const { AutoImageProcessor, AutoModel } = await loadTransformers();
   const modelId = (manifest && manifest.model_id) || "Xenova/dinov2-base";
 
   post({
@@ -278,6 +309,7 @@ async function ensureModel() {
 }
 
 async function embedSingleRaw(rgbaBuf, width, height) {
+  const { RawImage } = await loadTransformers();
   const rawImg = new RawImage(new Uint8ClampedArray(rgbaBuf), width, height, 4);
   const inputs = await processor(rawImg.rgb());
   const outputs = await model(inputs);
@@ -319,24 +351,19 @@ function formatPlateLabel(raw) {
     .trim();
 }
 
-// Object type: from the record-aware pass (labels.json) when present, else the older image-only pass.
+// Object type: from the record-aware pass when present, else the older image-only pass.
 function objectTypeOf(idx) {
-  const lab = labels && labels.items[idx];
-  if (lab && lab.length > 5 && labels.types) {
-    if (lab[3] & 8) return "no_artwork_placeholder";
-    if (lab[5] >= 0) return labels.types[lab[5]];
-    {
-      // no type from the records: use the image-only pass, unless that only said "placeholder"
-      const t = enrichment && enrichment.vis && enrichment.vis[idx] ? enrichment.types[enrichment.vis[idx][0]] : "";
-      return t === "no_artwork_placeholder" ? "" : t || "";
-    }
-  }
-  if (enrichment && enrichment.vis && enrichment.vis[idx]) return enrichment.types[enrichment.vis[idx][0]] || "";
-  return "";
+  const lab = data.lab[idx];
+  if (!lab) return "";
+  if (lab[3] & 8) return "no_artwork_placeholder";
+  if (lab[4] >= 0) return data.types[lab[4]];
+  // no type from the records: use the image-only pass, unless that only said "placeholder"
+  const t = lab[5] >= 0 ? data.vis_types[lab[5]] : "";
+  return t === "no_artwork_placeholder" ? "" : t || "";
 }
 
 function passesCommonFilters(idx, filters) {
-  const rec = meta.items[idx];
+  const rec = data.items[idx];
   const src = rec[0];
 
   // Hide photographs that are not the artwork ("Kein Bild" sheets, file slips) from visual
@@ -356,9 +383,9 @@ function passesCommonFilters(idx, filters) {
   }
 
   const statusFilter = filters?.status || "any";
-  if (statusFilter !== "any" && labels) {
-    const row = labels.items[idx];
-    const st = labels.status_codes[row[2]] || "";
+  if (statusFilter !== "any") {
+    const row = data.lab[idx];
+    const st = data.status_codes[row[2]] || "";
     const fl = row[3];
     if (statusFilter === "missing" && st !== "missing") return false;
     if (statusFilter === "not_restituted" && st !== "not_restituted" && st !== "repatriated") return false;
@@ -377,7 +404,7 @@ function passesCommonFilters(idx, filters) {
   const yearMax = Number(filters?.yearMax || 1945);
 
   if (src === 0) {
-    const cat = meta.cats[rec[1]];
+    const cat = data.cats[rec[1]];
     const yr = cat[3];
     if (yr && (yr < yearMin || yr > yearMax)) return false;
     if (handexOnly && !cat[4]) return false;
@@ -389,10 +416,10 @@ function passesCommonFilters(idx, filters) {
 }
 
 function hydrateItem(idx, score = null) {
-  const rec = meta.items[idx];
+  const rec = data.items[idx];
   const src = rec[0];
-  const lab = labels ? labels.items[idx] : null;
-  const statusCode = lab ? labels.status_codes[lab[2]] || "" : "";
+  const lab = data.lab[idx];
+  const statusCode = lab ? data.status_codes[lab[2]] || "" : "";
   const flagBits = lab ? lab[3] : 0;
   const flags = [];
   if (flagBits & 1) flags.push("prior_unrecorded");
@@ -400,20 +427,16 @@ function hydrateItem(idx, score = null) {
   if (flagBits & 4) flags.push("forced_sale");
 
   const objectType = objectTypeOf(idx);
-  let visTitle = "";
-  if (enrichment && enrichment.vis && enrichment.vis[idx]) {
-    visTitle = enrichment.vis[idx][3] || "";
-  }
+  const visTitle = (lab && lab[6]) || "";
   const noImage = objectType === "no_artwork_placeholder";
   const aspect = rec[rec.length - 1] / 100;
   const base = { idx, score, src, statusCode, flags, noImage, aspect, objectType };
 
   if (src === 0) {
     const [, catIdx, pageNum, plateLabel] = rec;
-    const [slug, houseRaw, , year, isHandex] = meta.cats[catIdx];
-    const ce = enrichment && enrichment.cats_en ? enrichment.cats_en[catIdx] : null;
-    const houseEn = (ce && ce[0]) || houseRaw || slug;
-    const saleDate = (ce && ce[2]) || (year ? String(year) : "");
+    const [slug, houseRaw, , year, isHandex, houseEnRaw, dateEn] = data.cats[catIdx];
+    const houseEn = houseEnRaw || houseRaw || slug;
+    const saleDate = dateEn || (year ? String(year) : "");
     const plateClean = formatPlateLabel(plateLabel);
     const title = (lab && lab[0]) || `Unidentified lot, ${plateClean || "plate"}`;
     return {
@@ -479,7 +502,7 @@ function runVisualSearch(filters, excludeIdx = -1) {
   let minPos = 0;
   let scanned = 0;
 
-  const items = meta.items;
+  const items = data.items;
   const emb = embBytes;
   const sc = scales;
 
@@ -545,7 +568,7 @@ function runVisualSearch(filters, excludeIdx = -1) {
 }
 
 function runKeywordSearch(query, filters) {
-  if (!metaReady || !searchCorpus) return;
+  if (!searchCorpus) return;
 
   const t0 = performance.now();
   const terms = String(query || "")
@@ -581,14 +604,18 @@ function runKeywordSearch(query, filters) {
     // Rank hits in the record title above hits in other record text, and both above
     // hits that only appear in the image-only AI description.
     let rankScore = 1;
-    if (labels && labels.items[i]) {
-      const titleLow = (labels.items[i][0] || "").toLowerCase();
-      const recLow = labels.items[i][4] || "";
+    const lab = data.lab[i];
+    if (lab) {
+      const titleLow = (lab[0] || "").toLowerCase();
+      const sep = text.indexOf("\u0001");
       for (let t = 0; t < terms.length; t++) {
         if (titleLow.includes(terms[t])) rankScore += 6;
-        else if (recLow.includes(terms[t])) rankScore += 3;
+        else {
+          const at = text.indexOf(terms[t]);
+          if (at !== -1 && at < sep) rankScore += 3;
+        }
       }
-      if (labels.items[i][2]) rankScore += 0.5;
+      if (lab[2]) rankScore += 0.5;
     }
     if (objectTypeOf(i) === "no_artwork_placeholder") rankScore -= 3;
     matched.push([i, rankScore]);
@@ -613,16 +640,18 @@ function runKeywordSearch(query, filters) {
 self.onmessage = async (e) => {
   const msg = e.data;
   try {
-    if (msg.type === "init") {
-      await loadIndex(msg.dataBase || "/data");
+    if (msg.type === "warm-search") {
+      await loadSearch(msg.dataBase);
+    } else if (msg.type === "warm-index") {
+      await loadIndex(msg.dataBase);
     } else if (msg.type === "get-item") {
-      await loadMetadata(msg.dataBase || "/data");
+      await loadItems(msg.dataBase);
       const item = hydrateItem(msg.idx, null);
       post({ type: "item-detail", reqId: msg.reqId, item });
     } else if (msg.type === "sample") {
-      // random items for the endless homepage wall: archive and object-type filters only
-      await loadMetadata(msg.dataBase || "/data");
-      const n = meta.items.length;
+      // random items for a filtered wall: archive and object-type filters only
+      await loadItems(msg.dataBase);
+      const n = data.items.length;
       const seen = new Set(msg.exclude || []);
       const f = { source: msg.filters?.source, objectType: msg.filters?.objectType, yearMin: 0, yearMax: 9999 };
       const items = [];
@@ -630,15 +659,15 @@ self.onmessage = async (e) => {
         const idx = Math.floor(Math.random() * n);
         if (seen.has(idx) || !passesCommonFilters(idx, f)) continue;
         seen.add(idx);
-        const lab = labels ? labels.items[idx] : null;
-        items.push({ idx, src: meta.items[idx][0], label: lab ? [lab[0], lab[1]].filter(Boolean).join(" — ") : `Record ${idx}` });
+        const lab = data.lab[idx];
+        items.push({ idx, src: data.items[idx][0], label: lab ? [lab[0], lab[1]].filter(Boolean).join(" — ") : `Record ${idx}` });
       }
       post({ type: "sample", reqId: msg.reqId, items });
     } else if (msg.type === "keyword-search") {
-      await loadMetadata(msg.dataBase || "/data");
+      await loadSearch(msg.dataBase);
       runKeywordSearch(msg.query, msg.filters);
     } else if (msg.type === "search-by-idx") {
-      await loadIndex(msg.dataBase || "/data");
+      await loadIndex(msg.dataBase);
       const idx = msg.idx;
       const base = idx * 768;
       const s = scales[idx] * INV_127;
@@ -653,12 +682,12 @@ self.onmessage = async (e) => {
       for (let d = 0; d < 768; d++) vec[d] *= inv;
 
       lastQueryVec = vec;
-      const rec = meta.items[idx];
+      const rec = data.items[idx];
       lastQueryAspect = rec[rec.length - 1] * 0.01;
       post({ type: "embedded", embedMs: 0, backend: "indexed" });
       runVisualSearch(msg.filters, idx);
     } else if (msg.type === "embed-and-search") {
-      await loadIndex(msg.dataBase || "/data");
+      await loadIndex(msg.dataBase);
       await ensureModel();
 
       post({ type: "status", stage: "embed", text: "Analyzing photograph…", pct: 70 });
@@ -686,7 +715,7 @@ self.onmessage = async (e) => {
       runVisualSearch(msg.filters);
     } else if (msg.type === "filter") {
       if (msg.mode === "keyword") {
-        await loadMetadata(msg.dataBase || "/data");
+        await loadSearch(msg.dataBase);
         runKeywordSearch(msg.query, msg.filters);
       } else {
         runVisualSearch(msg.filters, msg.excludeIdx ?? -1);
