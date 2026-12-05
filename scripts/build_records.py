@@ -391,6 +391,19 @@ def err_collection(raw: str) -> dict:
     return {"code": code.strip(), "name": name.strip(), "about": about.strip(), "operation": op}
 
 
+CARD_DATE_TAIL = re.compile(r"\s+(\d{4}-\d{2}-\d{2})$")
+
+
+def err_place(v: str) -> tuple[str, str]:
+    """Clean a place as scraped from the card. Some carry a date at the end ('Jeu de Paume 1942-01-00'),
+    and one bank name repeats itself ('Banque Dreyfus, Parisanque Dreyfus, Paris')."""
+    v = re.sub(r"Paris(?:anque Dreyfus, Paris)+", "Paris", v)
+    m = CARD_DATE_TAIL.search(v)
+    if m:
+        return v[: m.start()].strip(), m.group(1)
+    return v, ""
+
+
 def err_moves(trans: list[dict]) -> list[dict]:
     """The card lists 'Transfer place' then 'Transfer date', in order. Keep each date with the place
     just before it; a place with no date, or a date with no place, is kept on its own."""
@@ -400,7 +413,8 @@ def err_moves(trans: list[dict]) -> list[dict]:
         if not v:
             continue
         if t["kind"] == "place":
-            moves.append({"place": v, "date": ""})
+            place, date = err_place(v)
+            moves.append({"place": place, "date": date})
         elif moves and not moves[-1]["date"] and moves[-1]["place"]:
             moves[-1]["date"] = v
         else:
@@ -611,7 +625,8 @@ def main() -> None:
                     "collection": coll,
                     "ids": [["ERR inventory", norm_space((c.get("inventory") or rec[1]).replace("\n", " · "))]]
                     + ([["Munich Central Collecting Point no.", c["munich_no."]]] if c.get("munich_no.") else []),
-                    "intake": norm_space(" ".join(filter(None, [c.get("intake_place", ""), c.get("intake_date", "")]))),
+                    "intake": err_place(norm_space(c.get("intake_place", "")))[0],
+                    "intake_date": norm_space(c.get("intake_date", "")) or err_place(norm_space(c.get("intake_place", "")))[1],
                     "moves": err_moves(trans),
                     "signed": c.get("signed", ""),
                     "medium": c.get("medium", ""),

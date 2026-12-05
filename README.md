@@ -90,4 +90,16 @@ It writes:
 
 The "likeness" arrangement puts the same DINOv2 embeddings that visual search uses through UMAP and snaps the result to a grid. Grouped arrangements lay out each group as its own likeness map. Run it again after `build_records.py` so statuses, subjects and titles stay in step; `--skip-umap` reuses the cached layout. Past about 56 px per tile, the page lays the regular 180 px thumbnails over the tiles on screen.
 
+## Journey maps on ERR records
+
+ERR records show a small map under the photograph with the towns named in the card's Journey list, linked both ways: hovering a step lights its town, and hovering a town lights its steps. The map comes from `public/data/err_map.json`, built by `scripts/build_err_map.py` after `build_records.py`:
+
+```bash
+scripts/cache/.venv-atlas/bin/python scripts/build_err_map.py
+```
+
+The script holds a hand-made gazetteer at town level. Paris addresses, banks and depots become Paris; names of people or offices with no town (H.G., Dr. Lohse, DSK) and the depot "Lager Peter", whose location the card does not give, are left off the map. Their rows in the Journey list are not linked.
+
+Land, coasts and borders are the states of 1 January 1939 from CShapes 2.0 (ETH Zurich, CC BY-NC-SA 4.0), downloaded from https://icr.ethz.ch/data/cshapes/ to `scripts/cache/cshapes/CShapes-2.0.geojson` (26 MB, not committed). CShapes keeps Austria separate through 1938–45, so the script drops the German–Austrian border; the Sudetenland is already inside Germany in CShapes from 30 September 1938. The border lines in `err_map.json` are derived from CShapes and carry the same licence; the site footer credits it.
+
 The homepage wall starts with the bundled sample in `mosaic.bin`, then keeps adding random photographs from the whole collection as you scroll, up to 2,400.

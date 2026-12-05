@@ -1,6 +1,7 @@
 import { ThumbnailStore } from "./thumbs.js";
 import { loadRecord, renderRecord, recordTitle, recordEyebrow, recordCitation, recordPagePath } from "./records.js";
 import { DATA_BASE, dataUrl } from "./data.js";
+import { mountJourneyMap } from "./journey-map.js";
 const MOSAIC_DISPLAY_COUNT = 216;
 const DECORATIVE_TYPE_NAMES = new Set([
   "ceramics_porcelain",
@@ -565,6 +566,8 @@ async function fillRecord(idx, container, score = null) {
     compareTitle.textContent = recordTitle(rec);
     container.innerHTML = renderRecord(rec);
     wireRecordActions(container);
+    const media = container === inspectRail ? inspectSplitView.querySelector(".inspect-media") : null;
+    if (media) mountJourneyMap(rec, media, container, DATA_BASE);
     pageLink.href = recordPagePath(idx);
     pageLink.classList.remove("hidden");
     if (history.replaceState) history.replaceState(null, "", `#record=${idx}`);

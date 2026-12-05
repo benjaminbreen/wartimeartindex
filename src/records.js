@@ -144,15 +144,19 @@ const NO_FLAG_EMOJI = typeof navigator !== "undefined" && /Windows/.test(navigat
 // Bavaria has no emoji, so its lozenge flag is drawn.
 const BAVARIA_FLAG = `<svg class="rec-flag-svg" viewBox="0 0 30 20" aria-hidden="true"><defs><pattern id="bav-rauten" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(-34) scale(1 0.8)"><rect width="10" height="10" fill="#fff"/><rect width="5" height="5" fill="#1a8fd0"/><rect x="5" y="5" width="5" height="5" fill="#1a8fd0"/></pattern></defs><rect width="30" height="20" fill="url(#bav-rauten)"/></svg>`;
 
+function countryFlag(country) {
+  const emoji = !NO_FLAG_EMOJI && FLAG_EMOJI[country];
+  return emoji ? `<span class="rec-flag-emoji" aria-hidden="true">${emoji}</span>` : "";
+}
+
 function statusFlag(st) {
   if (st.code === "state") return BAVARIA_FLAG;
-  if (NO_FLAG_EMOJI) return "";
   let country = "";
   if (st.code === "federal" || st.code === "federal_sold") country = "Germany";
   else if (st.code === "restituted") country = (st.label.match(/^Restituted to (.+?)(?: \(|$)/) || [])[1] || "";
   else if (/United States/.test(st.label)) country = "the United States";
-  const emoji = FLAG_EMOJI[country];
-  return emoji ? `<span class="rec-flag-emoji" aria-hidden="true">${emoji}</span>` : "";
+  else if (st.code === "repatriated") country = (st.label.match(/^Returned to (.+?)(?:;|$)/) || [])[1] || "";
+  return countryFlag(country);
 }
 
 function statusBlock(rec) {
@@ -169,7 +173,7 @@ function statusBlock(rec) {
     .join("");
   const stHtml = st
     ? `<div class="rec-status st-${esc(st.code)}"><strong>${statusFlag(st)}${esc(st.label)}</strong>${
-        st.detail ? `<span>${esc(st.detail)}</span>` : ""
+        st.detail ? `<span>${esc(cardDate(st.detail))}</span>` : ""
       }</div>`
     : "";
   return `${stHtml}${flagHtml ? `<div class="rec-flags">${flagHtml}</div>` : ""}`;
@@ -177,7 +181,8 @@ function statusBlock(rec) {
 
 function factsLine(rec) {
   const parts = [];
-  if (rec.src !== 0 && rec.artist) parts.push(rec.artist_en || rec.artist);
+  const artist = rec.artist_en || rec.artist;
+  if (rec.src !== 0 && artist && !recordTitle(rec).startsWith(artist.split(/[,(]/)[0].trim())) parts.push(artist);
   if (rec.date) parts.push(rec.date);
   if (rec.material) parts.push(rec.material_en && rec.material_en !== rec.material ? rec.material_en : rec.material);
   if (rec.dims) parts.push(rec.dims);
@@ -191,13 +196,13 @@ function originalTitle(rec) {
   if (shown === orig) return "";
   const note =
     rec.ai && rec.ai.pass === "record" && rec.ai.title_en
-      ? "English title written by AI from the record"
+      ? "English title by AI"
       : rec.title_en_mt
-        ? "English title is a machine translation"
+        ? "English title machine-translated"
         : "";
-  return `<p class="rec-orig" lang="${rec.src === 4 ? "" : "de"}"><span class="rec-orig-label">Title on the record</span> ${esc(
-    orig
-  )}${note ? `<span class="rec-note">${esc(note)}</span>` : ""}</p>`;
+  return `<p class="rec-orig" lang="${rec.src === 4 ? "" : "de"}"><span class="rec-orig-label">Title on the record${
+    note ? `<span class="rec-orig-aside"> · ${esc(note)}</span>` : ""
+  }</span> ${esc(orig)}</p>`;
 }
 
 function saleSections(rec) {
@@ -275,7 +280,16 @@ function cardDate(d) {
   return `${+da} ${MONTHS[+mo - 1]} ${y}`;
 }
 
-function errSections(rec) {
+/** The ERR card's places in order: the intake place, then each transfer place. Step numbers on the
+ *  journey map count these. */
+export function errPlaceSteps(rec) {
+  const out = [];
+  if (rec.intake) out.push({ place: rec.intake, date: rec.intake_date || "", intake: true });
+  for (const m of rec.moves || []) out.push({ place: m.place || "", date: m.date || "", intake: false });
+  return out;
+}
+
+function errSections(rec, ai = "") {
   const c = rec.collection || {};
   const r = rec.restitution || {};
 
@@ -289,21 +303,31 @@ function errSections(rec) {
   const about = c.about
     ? `<details class="rec-details"><summary>About this collection (ERR Project)</summary><p class="rec-body">${esc(c.about)}</p></details>`
     : "";
-  const op = c.operation ? `<p class="rec-hint">${esc(c.operation)}.</p>` : "";
+  const op = c.operation ? `<p class="rec-note">${esc(c.operation)}.</p>` : "";
 
   // Journey: the intake place, then each transfer place with the date the card gives after it.
-  const steps = [];
-  if (rec.intake) steps.push(["Intake place", rec.intake, ""]);
-  for (const m of rec.moves || []) steps.push([cardDate(m.date) || "No date", m.place || "Place not given", ""]);
-  if (r.repatriated_fr) steps.push([cardDate(r.repatriation_date) || "After the war", "Returned to France", ""]);
-  if (r.repatriated_be) steps.push(["After the war", "Returned to Belgium", ""]);
-  if (r.repatriated_nl) steps.push(["After the war", "Returned to the Netherlands", ""]);
-  if (r.restituted && /^yes/i.test(r.restituted)) steps.push([cardDate(r.restitution_date) || "After the war", "Restituted to the owner", ""]);
-  if (r.slated_destruction) steps.push(["", `Marked for destruction: ${r.slated_destruction}`, ""]);
+  // Place steps carry a step number (data-stop) that the journey map uses.
+  const steps = errPlaceSteps(rec).map((p, i) => ({
+    when: cardDate(p.date) || "No date",
+    what: p.place || "Place not given",
+    tag: p.intake ? "intake" : "",
+    stop: p.place ? i + 1 : 0,
+  }));
+  const after = (when, what, country = "") => steps.push({ when, what, tag: "", stop: 0, country });
+  if (r.repatriated_fr) after(cardDate(r.repatriation_date) || "After the war", "Returned to France", "France");
+  if (r.repatriated_be) after("After the war", "Returned to Belgium", "Belgium");
+  if (r.repatriated_nl) after("After the war", "Returned to the Netherlands", "the Netherlands");
+  if (r.restituted && /^yes/i.test(r.restituted)) after(cardDate(r.restitution_date) || "After the war", "Restituted to the owner");
+  if (r.slated_destruction) after("", `Marked for destruction: ${r.slated_destruction}`);
   const journey = steps.length
-    ? `<ol class="rec-events">${steps
-        .map(([when, what]) => `<li class="ev"><span class="ev-label">${esc(when)}</span><span class="ev-val">${esc(what)}</span></li>`)
-        .join("")}</ol><p class="rec-note">From the ERR card, in the card's order. “Intake place” is the card's own term.</p>`
+    ? `<ol class="rec-events rec-journey">${steps
+        .map(
+          (s) =>
+            `<li class="ev"${s.stop ? ` data-stop="${s.stop}"` : ""}><span class="ev-label">${esc(s.when)}</span><span class="ev-val">${
+              s.stop ? `<span class="ev-stop" aria-hidden="true">${s.stop}</span>` : ""
+            }${s.country ? countryFlag(s.country) : ""}${esc(s.what)}${s.tag ? ` <span class="ev-tag">${s.tag}</span>` : ""}</span></li>`
+        )
+        .join("")}</ol>`
     : "";
   const comments = rec.comments
     ? `<p class="rec-body">${esc(rec.comments)}</p><p class="rec-note">Comment by the ERR Project.</p>`
@@ -350,6 +374,7 @@ function errSections(rec) {
   return (
     missingCard +
     section("Seized from", from + about + op) +
+    ai +
     section("Journey", journey + comments) +
     section("Card", card + desc + sources + photos)
   );
@@ -379,7 +404,7 @@ function aiSection(rec) {
       "AI summary",
       `<p class="rec-body">${esc(ai.desc)}</p>${tags ? `<div class="tag-row">${tags}</div>` : ""}<p class="rec-note">Written by AI (${esc(
         ai.summary_by
-      )}) from the archival record and the photograph. Not checked by a person; rely on the record above.</p>`,
+      )}) from the record and photograph; not checked by a person.</p>`,
       "rec-ai"
     );
   }
@@ -440,7 +465,7 @@ export function renderRecord(rec) {
   let body = "";
   if (rec.src === 0) body = saleSections(rec);
   else if (rec.src === 1 || rec.src === 2) body = dhmSections(rec);
-  else if (rec.src === 3) body = errSections(rec);
+  else if (rec.src === 3) body = errSections(rec, aiSection(rec));
   else body = wikiSections(rec);
 
   return `<div class="rec">
@@ -449,7 +474,7 @@ export function renderRecord(rec) {
     ${imageNote(rec)}
     ${statusBlock(rec)}
     ${body}
-    ${aiSection(rec)}
+    ${rec.src === 3 ? "" : aiSection(rec)}
     <div class="rec-actions">
       <button type="button" class="btn-subtle" data-action="copy-citation">Copy citation</button>
       <button type="button" class="btn-subtle" data-action="copy-link">Copy link to this record</button>

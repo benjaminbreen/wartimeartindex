@@ -3,6 +3,7 @@
 
 import { loadRecord, recordCitation } from "./records.js";
 import { DATA_BASE } from "./data.js";
+import { mountJourneyMap } from "./journey-map.js";
 
 const article = document.querySelector(".record-layout");
 const idx = article ? Number(article.dataset.idx) : NaN;
@@ -67,3 +68,12 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault();
   location.href = link.href;
 });
+
+// Journey map for ERR records, under the photograph.
+const figure = document.querySelector(".record-figure");
+const main = document.querySelector(".record-main");
+if (figure && main && main.querySelector(".rec-journey") && Number.isFinite(idx)) {
+  loadRecord(DATA_BASE, idx)
+    .then((rec) => mountJourneyMap(rec, figure, main, DATA_BASE))
+    .catch(() => {});
+}

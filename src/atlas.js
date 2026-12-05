@@ -8,6 +8,7 @@
  * sweep. Grouped arrangements lay out each group as its own small similarity map.
  */
 import { ThumbnailStore } from "./thumbs.js";
+import { mountJourneyMap } from "./journey-map.js";
 import { loadRecord, renderRecord, recordTitle, recordEyebrow, recordCitation, recordPagePath } from "./records.js";
 
 import { DATA_BASE, dataUrl } from "./data.js";
@@ -878,6 +879,7 @@ async function openPanel(i) {
     $("panel-eyebrow").textContent = recordEyebrow(rec).toUpperCase();
     $("panel-title").textContent = recordTitle(rec);
     box.innerHTML = renderRecord(rec);
+    mountJourneyMap(rec, $("panel-map"), box, DATA_BASE);
     box.querySelectorAll("[data-action]").forEach((btn) =>
       btn.addEventListener("click", async () => {
         const link = `${location.origin}${recordPagePath(i)}`;
