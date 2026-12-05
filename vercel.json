@@ -57,6 +57,14 @@
   ],
   "rewrites": [
     {
+      "source": "/about",
+      "destination": "/about.html"
+    },
+    {
+      "source": "/matches",
+      "destination": "/matches.html"
+    },
+    {
       "source": "/r/:idx/image.webp",
       "destination": "/api/thumb?idx=:idx"
     },

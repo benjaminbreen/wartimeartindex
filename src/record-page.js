@@ -4,6 +4,8 @@
 import { loadRecord, recordCitation } from "./records.js";
 import { DATA_BASE } from "./data.js";
 import { mountJourneyMap } from "./journey-map.js";
+import { loadMatches, renderMatchSection, fillMatchThumbs } from "./matches.js";
+import { ThumbnailStore } from "./thumbs.js";
 
 const article = document.querySelector(".record-layout");
 const idx = article ? Number(article.dataset.idx) : NaN;
@@ -76,4 +78,19 @@ if (figure && main && main.querySelector(".rec-journey") && Number.isFinite(idx)
   loadRecord(DATA_BASE, idx)
     .then((rec) => mountJourneyMap(rec, figure, main, DATA_BASE))
     .catch(() => {});
+}
+
+// "Possibly the same object": photographs in other sources that look like this one.
+if (main && Number.isFinite(idx)) {
+  loadMatches(DATA_BASE).then((m) => {
+    const html = renderMatchSection(idx, m);
+    if (!html) return;
+    const anchor = main.querySelector(".rec-actions") || main.querySelector(".record-links");
+    const tpl = document.createElement("template");
+    tpl.innerHTML = html;
+    const sec = tpl.content.firstElementChild;
+    if (anchor) anchor.parentNode.insertBefore(sec, anchor);
+    else main.appendChild(sec);
+    fillMatchThumbs(sec, new ThumbnailStore(DATA_BASE));
+  });
 }

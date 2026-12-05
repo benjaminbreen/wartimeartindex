@@ -2,6 +2,7 @@ import { ThumbnailStore } from "./thumbs.js";
 import { loadRecord, renderRecord, recordTitle, recordEyebrow, recordCitation, recordPagePath } from "./records.js";
 import { DATA_BASE, dataUrl } from "./data.js";
 import { mountJourneyMap } from "./journey-map.js";
+import { loadMatches, renderMatchSection, fillMatchThumbs } from "./matches.js";
 const MOSAIC_DISPLAY_COUNT = 216;
 const DECORATIVE_TYPE_NAMES = new Set([
   "ceramics_porcelain",
@@ -19,7 +20,6 @@ const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "modu
 const brandHome = document.getElementById("brand-home");
 const navSearch = document.getElementById("nav-search");
 const navArchive = document.getElementById("nav-archive");
-const navAbout = document.getElementById("nav-about");
 const themeToggle = document.getElementById("theme-toggle");
 
 // Hero & Search Panel
@@ -99,8 +99,6 @@ const cmpCatLink = document.getElementById("cmp-cat-link");
 const pageLink = document.getElementById("cmp-page-link");
 
 // About Modal
-const aboutDialog = document.getElementById("about-dialog");
-const aboutClose = document.getElementById("about-close");
 
 // App State
 let currentMode = "archive"; // 'archive' | 'visual' | 'keyword'
@@ -573,6 +571,28 @@ function wireRecordActions(container) {
   });
 }
 
+/** Append "Possibly the same object" to a record in the dialog; its links open the other record here. */
+function addMatches(idx, container) {
+  loadMatches(DATA_BASE).then((m) => {
+    if (activeRecord?.idx !== idx || !container.isConnected) return;
+    const html = renderMatchSection(idx, m);
+    if (!html) return;
+    container.querySelector(".rec-matches")?.remove();
+    const anchor = container.querySelector(".rec-actions");
+    if (anchor) anchor.insertAdjacentHTML("beforebegin", html);
+    else container.insertAdjacentHTML("beforeend", html);
+    const sec = container.querySelector(".rec-matches");
+    fillMatchThumbs(sec, thumbs);
+    sec.querySelectorAll("[data-match-idx]").forEach((a) =>
+      a.addEventListener("click", (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+        e.preventDefault();
+        openRecordByIdx(+a.dataset.matchIdx);
+      })
+    );
+  });
+}
+
 /** Load the full record for idx and render it into container; sets the dialog heading. */
 async function fillRecord(idx, container, score = null) {
   container.innerHTML = `<p class="rec-note">Loading the archival record…</p>`;
@@ -583,6 +603,7 @@ async function fillRecord(idx, container, score = null) {
     compareTitle.textContent = recordTitle(rec);
     container.innerHTML = renderRecord(rec);
     wireRecordActions(container);
+    addMatches(rec.idx, container);
     const media = container === inspectRail ? inspectSplitView.querySelector(".inspect-media") : null;
     if (media) mountJourneyMap(rec, media, container, DATA_BASE);
     pageLink.href = recordPagePath(idx);
@@ -1100,7 +1121,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
   const t = e.target;
   if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-  if (compareDialog.open || aboutDialog.open) return;
+  if (compareDialog.open) return;
   e.preventDefault();
   keywordInput.focus();
   keywordInput.select();
@@ -1181,12 +1202,6 @@ navArchive.addEventListener("click", () => {
 navSearch.addEventListener("click", () => {
   window.scrollTo({ top: 0, behavior: scrollBehavior() });
   keywordInput.focus();
-});
-
-navAbout.addEventListener("click", () => aboutDialog.showModal());
-aboutClose.addEventListener("click", () => aboutDialog.close());
-aboutDialog.addEventListener("click", (e) => {
-  if (e.target === aboutDialog) aboutDialog.close();
 });
 
 extraTrimCheckbox.addEventListener("change", () => {

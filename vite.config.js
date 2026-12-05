@@ -33,6 +33,8 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, "index.html"),
         atlas: resolve(__dirname, "atlas.html"),
+        about: resolve(__dirname, "about.html"),
+        matches: resolve(__dirname, "matches.html"),
         record: resolve(__dirname, "record.html"),
         notfound: resolve(__dirname, "404.html"),
       },

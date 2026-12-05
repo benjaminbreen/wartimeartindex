@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>About — The Wartime Art Index</title>
+    <meta
+      name="description"
+      content="What the Wartime Art Index contains, where each part of a record comes from, how record status and AI text are produced, the limits of the data, and how to cite it."
+    />
+    <!--page-path:/about-->
+    <!--head:common-->
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="/" class="brand-wordmark">THE WARTIME ART INDEX</a>
+        <nav class="header-nav" aria-label="Primary">
+          <a class="nav-link" href="/">Search</a>
+          <a class="nav-link" href="/matches">Matches</a>
+          <a class="nav-link" href="/atlas.html">All photographs</a>
+          <a class="nav-link active" href="/about" aria-current="page">About</a>
+          <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container about-page">
+      <article class="about-article">
+        <p class="micro-label">About</p>
+        <h1>The Wartime Art Index</h1>
+        <p class="about-lede">
+          A free search tool for <strong>36,740 photographs of artworks</strong> recorded in Europe between 1933 and
+          1945: lots in German, Austrian and Swiss auction catalogues, works bought for Hitler's planned museum in Linz
+          and for Hermann Göring, art seized by the Nazi looting agency in occupied France, and paintings lost from
+          Berlin museums in 1945.
+        </p>
+        <p>
+          You can search by name, title, collection or lot number, or drop in a photograph of a painting to find others
+          that look like it. Each photograph leads to a record that shows what its source says about the object. The
+          index is meant for provenance researchers, historians, curators, and families looking for works their
+          relatives lost.
+        </p>
+
+        <nav class="about-toc" aria-label="On this page">
+          <a href="#sources">Sources</a>
+          <a href="#records">How a record is built</a>
+          <a href="#status">Record status</a>
+          <a href="#matches">Visual matching</a>
+          <a href="#ai">AI text</a>
+          <a href="#limits">Limits</a>
+          <a href="#cite">Citing</a>
+          <a href="#credits">Credits and contact</a>
+        </nav>
+
+        <h2 id="sources">Sources</h2>
+        <div class="about-table-wrap">
+          <table class="about-table">
+            <thead>
+              <tr><th scope="col">Source</th><th scope="col" class="num">Photographs</th><th scope="col">What it is</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><a href="https://digi.ub.uni-heidelberg.de/" target="_blank" rel="noopener">German Sales 1930–1945</a>, Heidelberg University Library</td>
+                <td class="num">27,231</td>
+                <td>Illustrated lots cropped from 743 digitised catalogues of auctions held in Germany, Austria and Switzerland from 1933 to 1945. Some of these sales disposed of property taken from Jewish owners or sold under duress.</td>
+              </tr>
+              <tr>
+                <td><a href="https://www.dhm.de/datenbank/linzdbv2/" target="_blank" rel="noopener">Sonderauftrag Linz</a> database, Deutsches Historisches Museum</td>
+                <td class="num">4,967</td>
+                <td>Works acquired for the museum Hitler planned for Linz, with their provenance and post-war fate.</td>
+              </tr>
+              <tr>
+                <td><a href="https://www.dhm.de/datenbank/goering/" target="_blank" rel="noopener">Hermann Göring collection</a> database, Deutsches Historisches Museum</td>
+                <td class="num">2,403</td>
+                <td>Works in Göring's collection, with their provenance and post-war fate.</td>
+              </tr>
+              <tr>
+                <td><a href="https://www.errproject.org/jeudepaume/" target="_blank" rel="noopener">Jeu de Paume database</a>, ERR Project</td>
+                <td class="num">2,026</td>
+                <td>Cards for works seized by the Einsatzstab Reichsleiter Rosenberg (ERR), mostly from Jewish collections in France, and processed at the Jeu de Paume in Paris.</td>
+              </tr>
+              <tr>
+                <td>Wikimedia Commons</td>
+                <td class="num">113</td>
+                <td>110 paintings in the category <a href="https://commons.wikimedia.org/wiki/Category:Paintings_lost_from_Kaiser-Friedrich-Museum" target="_blank" rel="noopener">Paintings lost from Kaiser-Friedrich-Museum</a>, and 3 in <a href="https://commons.wikimedia.org/wiki/Category:Lost_paintings" target="_blank" rel="noopener">Lost paintings</a> whose Commons description says they were lost in the war.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="about-note">
+          An earlier version also took in 137 other Wikimedia images: the category “Entartete Kunst” (which mixes works by
+          artists the Nazis condemned with modern photographs and documents, and does not show that a given work was
+          seized) and lost paintings of other periods. They are no longer in search; their record pages remain for old
+          links and say why they were withdrawn.
+        </p>
+
+        <h2 id="records">How a record is built</h2>
+        <p>
+          A record shows the source's own fields first, with names, places and descriptions as the source writes them.
+          Every record links back to the source, where the original should be checked.
+        </p>
+        <dl class="about-dl">
+          <dt>Auction lots</dt>
+          <dd>
+            Each photograph is cut from a catalogue plate. The printed caption beside it (lot number, artist, title) was
+            read by OCR for 14,259 lots. For 15,640 lots the catalogue's own entry, from the text pages, is attached as
+            well: the text pages were read by OCR and split into entries by lot number. OCR makes mistakes, and a few
+            entries may belong to a neighbouring lot. The page scan is one click away.
+          </dd>
+          <dt>Linz and Göring</dt>
+          <dd>
+            The provenance string is split into its steps, in the database's order. Category labels such as
+            “Kunsthandel Deutschland” (art trade, Germany) are translated; names are not.
+          </dd>
+          <dt>ERR cards</dt>
+          <dd>
+            The record gives the owner and collection, then the card's places in its own order: where the ERR first
+            registered the object (“intake”), each transfer with the date the card gives, and any return to France,
+            Belgium or the Netherlands and restitution to the owner. A small map places these steps at town level on
+            the state borders of 1 January 1939. Steps that name a person or office rather than a town are not on the
+            map. The depot the cards call “Lager Peter” was the ERR's code name for its repository in the Altaussee
+            salt mine, and is placed there.
+          </dd>
+          <dt>Wikimedia Commons</dt>
+          <dd>The Commons category and description, as written on Commons.</dd>
+        </dl>
+
+        <h2 id="status">Record status</h2>
+        <p>
+          The coloured line near the top of a record summarises what the source records about the object after 1945.
+          It is worked out from the source's post-war fields, so it reflects what that database says, not the object's
+          current legal status or location.
+        </p>
+        <dl class="about-dl">
+          <dt>Restituted</dt><dd>The source records a return to the owner, to a country, or to a successor organisation such as the Jewish Restitution Successor Organization.</dd>
+          <dt>Returned to France only</dt><dd>The ERR card records a return to France but no restitution to the owner.</dd>
+          <dt>No restitution recorded</dt><dd>The ERR card records no return.</dd>
+          <dt>Lost or missing after 1945</dt><dd>The source records the object as lost, destroyed or of unknown whereabouts.</dd>
+          <dt>German federal holdings</dt><dd>The DHM database records the object as held, or sold, by the Federal Republic of Germany.</dd>
+          <dt>Held by the State of Bavaria</dt><dd>The DHM database records the object as held by Bavaria.</dd>
+        </dl>
+        <p>Auction lots have no status: the catalogue records a sale, not what happened afterwards.</p>
+
+        <h2 id="matches">Visual matching</h2>
+        <p>
+          Visual search compares photographs with DINOv2, an image model that runs inside your browser. A photograph you
+          drop onto the page is never uploaded. The score shows how alike two photographs look. Scores of about 85% and
+          above are strong leads, worth checking against the catalogue plate, the dimensions and the provenance record;
+          they are not an identification. Many photographs are small, grey catalogue reproductions, and copies, versions
+          and pendants by the same artist can look very alike.
+        </p>
+        <p>
+          The <a href="/matches">Matches</a> page lists 411 pairs of photographs from different sources that show
+          the same object or the same composition, for example a painting sold at auction in 1938 that later appears
+          in the Linz records, or a work the ERR seized in Paris that entered Göring's collection. Records with a match
+          show them under “Possibly the same object”.
+        </p>
+        <p>
+          Every photograph was compared with every photograph in the other sources. Because small grey catalogue
+          photographs all look somewhat alike, a pair was proposed only when it stands out from each photograph's other
+          close matches, and the two records were checked against each other for the same dimensions, title words,
+          artist, or auction house named in the provenance. Letters and other documents were left out.
+        </p>
+        <p>
+          Each proposed pair, and each rejected pair that scored high, was then checked by eye by Claude (AI) from the
+          small photographs, not by a person. Of 634 pairs checked, 392 were judged the <strong>same object</strong>,
+          17 a <strong>copy or version</strong> (the same composition, but differences show a second painting), and 2
+          <strong>unclear</strong>; the rest showed different objects and were left out. The pairs first marked unclear
+          were looked at again at a larger size, and most turned out to be clear. The verdicts are in the
+          project's code repository. Check both records before relying on a pair.
+        </p>
+
+        <h2 id="ai">AI text</h2>
+        <p>Some text on the site is written by AI. It is labelled wherever it appears, with the model that wrote it.</p>
+        <ul>
+          <li>
+            <strong>Summaries</strong> on 23,768 records were written by Claude Opus 5.5 from the record and the
+            photograph. They have not been checked by a person; where a summary and the record disagree, the record is
+            right.
+          </li>
+          <li>
+            <strong>English titles</strong> marked “English title by AI” were written by GPT-6 Luna from the record. The
+            title as the source gives it is always shown beside them.
+          </li>
+          <li>
+            <strong>Image descriptions</strong> on 12,972 auction lots with no caption read were written by GPT-6 Luna
+            from a small thumbnail alone, without the record. They are the least reliable text on the site.
+          </li>
+          <li>
+            The <strong>object type and subject</strong> used by the filters and the all-photographs wall come from the
+            same AI passes and will sometimes be wrong.
+          </li>
+        </ul>
+
+        <h2 id="limits">Limits</h2>
+        <ul>
+          <li>The index holds only what its sources photographed. Most lost and looted art is not here, and a work's absence means nothing.</li>
+          <li>Catalogue text, captions and lot numbers come from OCR and can be misread.</li>
+          <li>Each source was copied at one point in time; the source itself may since have been corrected or updated.</li>
+          <li>Statuses, AI text and visual matches are aids to research. For a claim or an attribution, go to the original archive and to resources such as the <a href="https://www.lostart.de/en" target="_blank" rel="noopener">German Lost Art Foundation's Lost Art database</a>.</li>
+        </ul>
+
+        <h2 id="cite">Citing a record</h2>
+        <p>
+          Every record has its own page at a stable address (<code>/r/</code> followed by the record number) and a “Copy
+          citation” button. The citation names the original source first, then this index. Please cite the original
+          archive for any fact you use; cite the index for having found it.
+        </p>
+
+        <h2 id="credits">Credits and contact</h2>
+        <p>
+          Research overseen by Benjamin Breen, Professor of History, University of California, Santa Cruz. The background
+          research is described at
+          <a href="https://historyproblems.com/leads/forced-sales" target="_blank" rel="noopener">historyproblems.com</a>.
+          The index was compiled with Gemini 4 and revised with Claude. The code and the data-building scripts are on
+          <a href="https://github.com/benjaminbreen/wartimeartindex" target="_blank" rel="noopener">GitHub</a>.
+        </p>
+        <p>
+          Photographs and records come from Heidelberg University Library, the Deutsches Historisches Museum, the ERR
+          Project and Wikimedia Commons, and remain theirs. Map borders are derived from
+          <a href="https://icr.ethz.ch/data/cshapes/" target="_blank" rel="noopener">CShapes 2.0</a> (ETH Zurich, CC BY-NC-SA 4.0).
+        </p>
+        <p>
+          To report an error or a match, write to <a href="mailto:bebreen@ucsc.edu">bebreen@ucsc.edu</a> with the record
+          number.
+        </p>
+        <p class="about-note">Last updated December 2026.</p>
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <p>
+          The Wartime Art Index: 36,740 photographs from 1933–1945 auction catalogues, the Linz and Göring
+          archives, the ERR's records of seized art and Wikimedia Commons. Research overseen by Benjamin Breen, University of California, Santa Cruz.
+        </p>
+      </div>
+    </footer>
+    <script type="module" src="/src/about-page.js"></script>
+  </body>
+</html>

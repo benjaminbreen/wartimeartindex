@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Matches across sources — The Wartime Art Index</title>
+    <meta
+      name="description"
+      content="Photographs in different wartime sources that look like the same object: auction lots that reappear in the Linz or Göring records, works seized by the ERR that turn up in Göring's collection, and more."
+    />
+    <!--page-path:/matches-->
+    <!--head:common-->
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="/" class="brand-wordmark">THE WARTIME ART INDEX</a>
+        <nav class="header-nav" aria-label="Primary">
+          <a class="nav-link" href="/">Search</a>
+          <a class="nav-link active" href="/matches" aria-current="page">Matches</a>
+          <a class="nav-link" href="/atlas.html">All photographs</a>
+          <a class="nav-link" href="/about">About</a>
+          <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container matches-page">
+      <header class="matches-head">
+        <p class="micro-label">Matches across sources</p>
+        <h1>The same object in two archives</h1>
+        <p class="matches-lede">
+          These photographs come from different sources but look like the same object. Some pairs show an object's
+          path through the war: a painting sold at auction in 1938 that was later bought for Linz, or a work the ERR
+          seized in Paris that entered Göring's collection.
+        </p>
+        <p class="matches-how">
+          Pairs were found by comparing every photograph with every photograph in the other sources and checking the
+          two records against each other for the same size, title, artist or auction house. Each pair was then checked
+          by eye by Claude (AI) from the small photographs, not by a person. <strong>Same object</strong>: the two
+          photographs show one object. <strong>Copy or version</strong>: the same composition, but differences show a
+          second painting, such as a copy, replica or workshop version. <strong>Unclear</strong>: the photographs are
+          too small or dark to tell. Check both records before relying on a pair.
+          <a href="/about#matches">How matching works</a>
+        </p>
+      </header>
+
+      <div class="matches-controls" role="search">
+        <div class="segmented matches-tiers" role="radiogroup" aria-label="Verdict">
+          <button type="button" class="seg-btn active" data-tier="all" role="radio" aria-checked="true">All</button>
+          <button type="button" class="seg-btn" data-tier="1" role="radio" aria-checked="false">Same object</button>
+          <button type="button" class="seg-btn" data-tier="3" role="radio" aria-checked="false">Copy or version</button>
+          <button type="button" class="seg-btn" data-tier="2" role="radio" aria-checked="false">Unclear</button>
+        </div>
+        <label class="matches-field">
+          <span class="micro-label">Sources</span>
+          <select id="m-sources"><option value="">All sources</option></select>
+        </label>
+        <label class="matches-field">
+          <span class="micro-label">Sort</span>
+          <select id="m-sort">
+            <option value="strength">Most alike first</option>
+            <option value="date">Auction date</option>
+            <option value="title">Title</option>
+          </select>
+        </label>
+        <label class="matches-field matches-q">
+          <span class="micro-label">Filter</span>
+          <input id="m-q" type="search" placeholder="Artist, title, auction house…" autocomplete="off" />
+        </label>
+      </div>
+      <p class="matches-count" id="m-count" aria-live="polite">Loading matches…</p>
+
+      <div class="matches-list" id="m-list"></div>
+      <div class="matches-more"><button type="button" class="btn-subtle hidden" id="m-more">Show more</button></div>
+    </main>
+
+    <dialog class="match-compare" id="m-compare" aria-label="Compare photographs">
+      <div class="match-compare-bar">
+        <div class="segmented matches-tiers" role="radiogroup" aria-label="View">
+          <button type="button" class="seg-btn active" data-view="side" role="radio" aria-checked="true">Side by side</button>
+          <button type="button" class="seg-btn" data-view="overlay" role="radio" aria-checked="false">Overlay</button>
+        </div>
+        <label class="match-blend hidden" id="m-blend-wrap"><span class="micro-label">Blend</span><input type="range" id="m-blend" min="0" max="100" value="50" /></label>
+        <button type="button" class="modal-close" id="m-compare-close" aria-label="Close">×</button>
+      </div>
+      <div class="match-compare-body" id="m-compare-body"></div>
+    </dialog>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <p>
+          The Wartime Art Index: 36,740 photographs from 1933–1945 auction catalogues, the Linz and Göring
+          archives, the ERR's records of seized art and Wikimedia Commons. Research overseen by Benjamin Breen, University of California, Santa Cruz.
+        </p>
+      </div>
+    </footer>
+    <script type="module" src="/src/matches-page.js"></script>
+  </body>
+</html>

@@ -178,7 +178,7 @@ export function thumbShardName(shard) {
 
 export function sitemapXml(siteUrl, count = RECORD_COUNT) {
   const base = siteUrl.replace(/\/$/, "");
-  const urls = [`${base}/`, `${base}/atlas.html`];
+  const urls = [`${base}/`, `${base}/matches`, `${base}/about`, `${base}/atlas.html`];
   for (let i = 0; i < count; i++) urls.push(`${base}/r/${i}`);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
     .map((u) => `<url><loc>${u}</loc></url>`)

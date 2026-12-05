@@ -101,8 +101,27 @@ ERR records show a small map under the photograph with the towns named in the ca
 scripts/cache/.venv-atlas/bin/python scripts/build_err_map.py
 ```
 
-The script holds a hand-made gazetteer at town level. Paris addresses, banks and depots become Paris; names of people or offices with no town (H.G., Dr. Lohse, DSK) and the depot "Lager Peter", whose location the card does not give, are left off the map. Their rows in the Journey list are not linked.
+The script holds a hand-made gazetteer at town level. Paris addresses, banks and depots become Paris; names of people or offices with no town (H.G., Dr. Lohse, DSK) are left off the map. The depot "Lager Peter" was the ERR's code name for its repository in the Altaussee salt mine and is placed at Altaussee. Their rows in the Journey list are not linked.
 
 Land, coasts and borders are the states of 1 January 1939 from CShapes 2.0 (ETH Zurich, CC BY-NC-SA 4.0), downloaded from https://icr.ethz.ch/data/cshapes/ to `scripts/cache/cshapes/CShapes-2.0.geojson` (26 MB, not committed). CShapes keeps Austria separate through 1938–45, so the script drops the German–Austrian border; the Sudetenland is already inside Germany in CShapes from 30 September 1938. The border lines in `err_map.json` are derived from CShapes and carry the same licence; the site footer credits it.
 
 The homepage wall starts with the bundled sample in `mosaic.bin`, then keeps adding random photographs from the whole collection as you scroll, up to 2,400.
+
+## Matches across sources
+
+The Matches page (`/matches`) lists photographs in different sources that look like the same object, for example an auction lot that later appears in the Linz records, or a work the ERR seized that entered Göring's collection. Records with a match show a "Possibly the same object" section. The data is `public/data/matches.json`, built after the embeddings and records:
+
+```bash
+scripts/cache/.venv-atlas/bin/python scripts/build_matches.py
+```
+
+How pairs are chosen:
+
+- Every photograph is compared with every photograph in each other source (DINOv2 embeddings). A candidate is a pair where one photograph is the other's closest match.
+- Raw similarity is high for all small grey catalogue photographs, so the script also uses how far the pair stands out from each photograph's ten nearest neighbours, whether each is the other's closest match, and the gap to the next-best match.
+- The two records are then checked against each other: dimensions within 4%, shared title words, a shared artist surname, and, for Linz and Göring, an auction house named in the provenance before 1945 that matches the lot's sale. Dimensions that clearly differ count against a pair.
+- Letters, manuscripts, "no image" sheets and withdrawn items are left out.
+
+Every pair the rule proposes, and every rejected candidate scoring 0.92 or more, was then checked by eye from the thumbnails by Claude (December 2026), not by a person. The verdicts are in `scripts/match_review.tsv` and decide each pair's label: **same object**, **copy or version** (the same composition, but differences show a second painting), or **unclear**. Pairs judged different are left out. Pairs not in the file (for example after new records are added) are shown as unclear until they are reviewed; the script prints how many there are.
+
+Of 634 pairs checked, 392 were the same object, 17 a copy or version, 2 unclear and 223 different. The 24 pairs first marked unclear were looked at again at a larger size after a reader pointed out an obvious match among them; 13 were the same object, 2 a copy or version and 7 different. A fourth column in the file holds a short note where a verdict needs one, such as a catalogue plate printed in mirror image. The rule's thresholds alone were not reliable: about one in five of the pairs it proposed with lower scores were different objects, and some near-identical pairs scored low on the measures above. A random sample of 45 rejected candidates scoring 0.88–0.92 contained no matches. The current build has 411 pairs among 790 photographs.

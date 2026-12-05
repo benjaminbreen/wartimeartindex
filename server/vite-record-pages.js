@@ -124,6 +124,12 @@ export function recordPagesPlugin() {
       handler: (html) => commonHead(html, siteUrl),
     },
     configureServer(server) {
+      // Clean addresses for the standalone pages, as vercel.json rewrites them in production.
+      server.middlewares.use((req, _res, next) => {
+        const m = (req.url || "").match(/^\/(about|matches)\/?(\?.*)?$/);
+        if (m) req.url = `/${m[1]}.html${m[2] || ""}`;
+        next();
+      });
       const template = () => server.transformIndexHtml("/r/", readFileSync(join(ROOT, "record.html"), "utf8"));
       server.middlewares.use(recordMiddleware(template));
     },

@@ -19,8 +19,9 @@
         <nav class="header-nav" aria-label="Primary">
           <button type="button" class="nav-link" id="nav-search">Search</button>
           <button type="button" class="nav-link" id="nav-archive">Archive</button>
+          <a class="nav-link" href="/matches">Matches</a>
           <a class="nav-link" href="/atlas.html">All photographs</a>
-          <button type="button" class="nav-link" id="nav-about">About</button>
+          <a class="nav-link" href="/about">About</a>
           <button
             type="button"
             class="theme-toggle"
@@ -376,55 +377,6 @@
       </div>
     </dialog>
 
-    <!-- Plain-English About Modal -->
-    <dialog id="about-dialog" class="modal-dialog about-dialog">
-      <div class="modal-head">
-        <div>
-          <p class="micro-label">ABOUT THIS PROJECT</p>
-          <h3>The Wartime Art Index</h3>
-        </div>
-        <button type="button" id="about-close" class="modal-close" aria-label="Close">×</button>
-      </div>
-      <div class="about-body">
-        <p>
-          This free research tool lets historians, curators and the public search
-          <strong>36,740 historical photographs</strong> recorded in Europe between 1933 and 1945, by uploading
-          a photograph of an artwork or by searching names, titles, collections and lot numbers.
-        </p>
-        <h4>What is included</h4>
-        <ul>
-          <li><strong>27,231</strong> lot photographs cropped from 743 digitised German, Austrian and Swiss auction catalogues of 1933–1945 (Heidelberg University Library, <em>German Sales 1930–1945</em>).</li>
-          <li><strong>7,370</strong> records from the Deutsches Historisches Museum databases of the <em>Sonderauftrag Linz</em> and the Hermann Göring collection.</li>
-          <li><strong>2,026</strong> records from the ERR Project's database of art seized by the Einsatzstab Reichsleiter Rosenberg and processed at the Jeu de Paume in Paris.</li>
-          <li><strong>250</strong> images from Wikimedia Commons of works destroyed or lost in the war, and related documents.</li>
-        </ul>
-        <h4>Where each part of a record comes from</h4>
-        <p>
-          The record panel shows the source's own fields first: sale and lot for auction photographs, the
-          provenance chain for Linz and Göring works, and the seizure, movements, restitution and archival
-          references for ERR cards. Names, places and descriptions are given as written in the source.
-        </p>
-        <ul>
-          <li><strong>Auction lots.</strong> The lot number and the printed caption under each plate were read by OCR from the catalogue pages. OCR makes mistakes; check the page scan.</li>
-          <li><strong>Linz and Göring.</strong> Provenance is split into its recorded steps. Category labels (for example “Kunsthandel Deutschland”, art trade, Germany) are translated; names are not.</li>
-          <li><strong>Record status</strong> (lost, restituted, federal holdings and so on) is derived from the source's post-war fields. It reflects what the database records, not current legal status.</li>
-          <li><strong>AI text</strong> appears last in each record and is labelled. Older image descriptions were written by GPT-6 Luna from a small thumbnail alone and can be wrong. English titles marked as machine translations were also produced by GPT-6 Luna.</li>
-        </ul>
-        <h4>Privacy &amp; visual matching</h4>
-        <p>
-          Visual matching runs locally inside your web browser—photographs you drop onto this page are never
-          uploaded to a server. High similarity scores (roughly <strong>85% and above</strong>) are strong
-          leads worth checking against the original catalogue plate, dimensions, and provenance archive.
-        </p>
-        <h4>Credits</h4>
-        <p>
-          Research overseen by Benjamin Breen (Professor of History, University of California, Santa Cruz,
-          contact: <a href="mailto:bebreen@ucsc.edu">bebreen@ucsc.edu</a>). The index was compiled with Gemini 4
-          and revised with Claude. The underlying research is described at
-          <a href="https://historyproblems.com/leads/forced-sales" target="_blank" rel="noopener">historyproblems.com</a>.
-        </p>
-      </div>
-    </dialog>
 
     <script type="module" src="/src/main.js"></script>
   </body>
