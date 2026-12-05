@@ -1049,6 +1049,18 @@ a.nav-link {
   flex-shrink: 0;
 }
 
+.modal-head-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.modal-nav:disabled {
+  opacity: 0.35;
+  cursor: default;
+  pointer-events: none;
+}
+
 .modal-close:hover {
   border-color: var(--ink);
   color: var(--ink);
@@ -1180,7 +1192,22 @@ a.nav-link {
   font-size: 14px;
 }
 
-.rec-status span {
+.rec-flag-emoji {
+  margin-right: 0.45em;
+  font-size: 1.1em;
+  vertical-align: -0.08em;
+}
+
+.rec-flag-svg {
+  width: 1.35em;
+  height: 0.9em;
+  margin-right: 0.45em;
+  vertical-align: -0.1em;
+  border-radius: 2px;
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 25%);
+}
+
+.rec-status > span {
   font-size: 12.5px;
   color: var(--muted);
 }
@@ -1790,6 +1817,31 @@ a.nav-link {
 }
 .record-crumbs a {
   text-decoration: none;
+}
+.record-crumbs .crumb-nav {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+}
+.record-crumbs .crumb-nav > * {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  font-size: 18px;
+  letter-spacing: 0;
+}
+.record-crumbs .crumb-nav > span {
+  opacity: 0.35;
+}
+.record-crumbs .crumb-nav a:hover {
+  border-color: var(--accent);
+}
+.record-crumbs {
+  align-items: center;
 }
 .record-crumbs a:hover {
   color: var(--accent);

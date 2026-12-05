@@ -133,6 +133,28 @@ function section(title, inner, cls = "") {
   return `<section class="rec-sec ${cls}"><h4>${esc(title)}</h4>${inner}</section>`;
 }
 
+// Flag for a status that names a state or country. Windows has no flag emoji
+// (it shows the two letters), so the emoji are left out there.
+const FLAG_EMOJI = {
+  Germany: "🇩🇪", France: "🇫🇷", Austria: "🇦🇹", "the Netherlands": "🇳🇱", Italy: "🇮🇹",
+  Belgium: "🇧🇪", "the United States": "🇺🇸", Switzerland: "🇨🇭", Poland: "🇵🇱",
+  Luxembourg: "🇱🇺", Czechoslovakia: "🇨🇿", // the Czech Republic kept the Czechoslovak flag
+};
+const NO_FLAG_EMOJI = typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent);
+// Bavaria has no emoji, so its lozenge flag is drawn.
+const BAVARIA_FLAG = `<svg class="rec-flag-svg" viewBox="0 0 30 20" aria-hidden="true"><defs><pattern id="bav-rauten" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(-34) scale(1 0.8)"><rect width="10" height="10" fill="#fff"/><rect width="5" height="5" fill="#1a8fd0"/><rect x="5" y="5" width="5" height="5" fill="#1a8fd0"/></pattern></defs><rect width="30" height="20" fill="url(#bav-rauten)"/></svg>`;
+
+function statusFlag(st) {
+  if (st.code === "state") return BAVARIA_FLAG;
+  if (NO_FLAG_EMOJI) return "";
+  let country = "";
+  if (st.code === "federal" || st.code === "federal_sold") country = "Germany";
+  else if (st.code === "restituted") country = (st.label.match(/^Restituted to (.+?)(?: \(|$)/) || [])[1] || "";
+  else if (/United States/.test(st.label)) country = "the United States";
+  const emoji = FLAG_EMOJI[country];
+  return emoji ? `<span class="rec-flag-emoji" aria-hidden="true">${emoji}</span>` : "";
+}
+
 function statusBlock(rec) {
   const st = rec.status;
   const flags = (rec.flags || []).filter((f) => FLAG_LABELS[f]);
@@ -146,7 +168,7 @@ function statusBlock(rec) {
     )
     .join("");
   const stHtml = st
-    ? `<div class="rec-status st-${esc(st.code)}"><strong>${esc(st.label)}</strong>${
+    ? `<div class="rec-status st-${esc(st.code)}"><strong>${statusFlag(st)}${esc(st.label)}</strong>${
         st.detail ? `<span>${esc(st.detail)}</span>` : ""
       }</div>`
     : "";
@@ -339,6 +361,15 @@ function aiSection(rec) {
   const tags = (ai.tags || [])
     .map((t) => `<button type="button" class="tag-chip" data-tag="${esc(t)}">${esc(t)}</button>`)
     .join("");
+  if (ai.summary_by) {
+    return section(
+      "AI summary",
+      `<p class="rec-body">${esc(ai.desc)}</p>${tags ? `<div class="tag-row">${tags}</div>` : ""}<p class="rec-note">Written by AI (${esc(
+        ai.summary_by
+      )}) from the archival record and the photograph. Not checked by a person; rely on the record above.</p>`,
+      "rec-ai"
+    );
+  }
   if (ai.pass === "record") {
     const conflicts = (ai.conflicts || []).length
       ? `<div class="rec-conflicts"><strong>Points to check</strong><ul>${ai.conflicts

@@ -1,5 +1,5 @@
 /* Behaviour for a record's own page (/r/<idx>). The page is complete without this script:
-   it only adds the theme toggle, copy buttons, tag links, the image fade-in and the "/" shortcut. */
+   it only adds the theme toggle, copy buttons, tag links, the image fade-in, the "/" shortcut and the arrow keys. */
 
 import { loadRecord, recordCitation } from "./records.js";
 import { DATA_BASE } from "./data.js";
@@ -54,4 +54,16 @@ document.addEventListener("keydown", (e) => {
   if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
   e.preventDefault();
   location.href = "/?focus=search";
+});
+
+// Left and right arrow keys step to the neighbouring records, like the arrows on the page.
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+  const t = e.target;
+  if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+  const link = document.querySelector(e.key === "ArrowLeft" ? 'a[rel="prev"]' : 'a[rel="next"]');
+  if (!link) return;
+  e.preventDefault();
+  location.href = link.href;
 });

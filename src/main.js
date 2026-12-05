@@ -72,6 +72,8 @@ const compareDialog = document.getElementById("compare-dialog");
 const compareEyebrow = document.getElementById("compare-eyebrow");
 const compareTitle = document.getElementById("compare-title");
 const dialogClose = document.getElementById("dialog-close");
+const dialogPrev = document.getElementById("dialog-prev");
+const dialogNext = document.getElementById("dialog-next");
 const compareControls = document.getElementById("compare-controls");
 const modeSideBtn = document.getElementById("mode-side");
 const modeOverlayBtn = document.getElementById("mode-overlay");
@@ -389,7 +391,11 @@ function makeMosaicTile(tile) {
   btn.addEventListener("focus", () => {
     mosaicCaption.textContent = tile.label;
   });
-  btn.addEventListener("click", () => openArchiveTileModal(tile));
+  btn.dataset.opener = "";
+  btn.addEventListener("click", () => {
+    currentOpener = btn;
+    openArchiveTileModal(tile);
+  });
   return btn;
 }
 
@@ -501,6 +507,8 @@ const STATUS_SHORT = {
 };
 
 let activeRecord = null;
+// The grid tile or result card the open record came from, so the arrows can step through the grid in order
+let currentOpener = null;
 
 function recordLink(idx) {
   return new URL(recordPagePath(idx), window.location.origin).toString();
@@ -560,6 +568,7 @@ async function fillRecord(idx, container, score = null) {
     pageLink.href = recordPagePath(idx);
     pageLink.classList.remove("hidden");
     if (history.replaceState) history.replaceState(null, "", `#record=${idx}`);
+    updateRecordNav();
     return rec;
   } catch {
     container.innerHTML = `<p class="rec-note">Could not load the full record.</p>`;
@@ -569,7 +578,6 @@ async function fillRecord(idx, container, score = null) {
 
 async function openArchiveTileModal(tile) {
   activeInspectItem = null;
-  if (compareDialog.open) compareDialog.close();
   activeInspectThumbUrl = tile.url;
 
   compareEyebrow.textContent = "ARCHIVE RECORD";
@@ -586,7 +594,7 @@ async function openArchiveTileModal(tile) {
   cmpExtLink.classList.add("hidden");
   cmpCatLink.classList.add("hidden");
   pageLink.classList.add("hidden");
-  compareDialog.showModal();
+  showDialog();
 
   const [hiUrl, rec] = await Promise.all([
     thumbs.init().then(() => thumbs.getUrl(tile.idx)).catch(() => null),
@@ -604,8 +612,48 @@ async function openArchiveTileModal(tile) {
   }
 }
 
+function showDialog() {
+  if (!compareDialog.open) compareDialog.showModal();
+  updateRecordNav();
+}
+
+/** The openers (grid tiles or result cards) currently on screen, in page order. */
+function visibleOpeners() {
+  return [...document.querySelectorAll("[data-opener]")].filter((el) => el.offsetParent !== null);
+}
+
+function updateRecordNav() {
+  if (currentOpener && currentOpener.isConnected) {
+    const list = visibleOpeners();
+    const i = list.indexOf(currentOpener);
+    dialogPrev.disabled = i <= 0;
+    dialogNext.disabled = i < 0 || i >= list.length - 1;
+  } else {
+    const cur = activeRecord?.idx ?? activeInspectItem?.idx;
+    dialogPrev.disabled = !Number.isInteger(cur) || cur <= 0;
+    dialogNext.disabled = !Number.isInteger(cur);
+  }
+}
+
+/** Step to the previous (-1) or next (+1) record: through the grid when opened from it, else by record number. */
+function stepRecord(dir) {
+  if (!compareDialog.open) return;
+  if (currentOpener && currentOpener.isConnected) {
+    const list = visibleOpeners();
+    const next = list[list.indexOf(currentOpener) + dir];
+    if (next) {
+      next.scrollIntoView({ block: "nearest" });
+      next.click();
+    }
+    return;
+  }
+  const cur = activeRecord?.idx ?? activeInspectItem?.idx;
+  if (Number.isInteger(cur) && cur + dir >= 0) openRecordByIdx(cur + dir);
+}
+
 async function openRecordByIdx(idx) {
   if (!Number.isInteger(idx) || idx < 0) return;
+  currentOpener = null;
   await openArchiveTileModal({ idx, url: "", label: "Archive record" });
 }
 
@@ -624,7 +672,7 @@ function openInspectRecordModal(item, thumbUrl) {
   inspectImg.src = thumbUrl || "";
   findSimilarBtn.classList.toggle("hidden", Boolean(item.noImage));
   setModalLinks(item);
-  compareDialog.showModal();
+  showDialog();
   fillRecord(item.idx, inspectRail);
 }
 
@@ -656,7 +704,7 @@ function openCompareModal(item, thumbUrl) {
 
   findSimilarBtn.classList.remove("hidden");
   setModalLinks(item);
-  compareDialog.showModal();
+  showDialog();
   fillRecord(item.idx, compareMeta, item.score);
 }
 
@@ -935,7 +983,9 @@ async function renderResults(msg) {
     card.appendChild(text);
     frag.appendChild(card);
 
+    frame.dataset.opener = "";
     const openHandler = () => {
+      currentOpener = frame;
       if (mode === "visual") {
         openCompareModal(item, img.src);
       } else {
@@ -1140,9 +1190,20 @@ statusFilterEl.addEventListener("change", () => {
 
 // Compare / Inspect modal controls
 dialogClose.addEventListener("click", () => compareDialog.close());
+dialogPrev.addEventListener("click", () => stepRecord(-1));
+dialogNext.addEventListener("click", () => stepRecord(1));
+document.addEventListener("keydown", (e) => {
+  if (!compareDialog.open || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+  const t = e.target;
+  if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+  e.preventDefault();
+  stepRecord(e.key === "ArrowLeft" ? -1 : 1);
+});
 compareDialog.addEventListener("close", () => {
   if (compareDialog.open) return; // reopened for another record before this event fired
   activeRecord = null;
+  currentOpener = null;
   if (location.hash.startsWith("#record=") && history.replaceState) {
     history.replaceState(null, "", location.pathname + location.search);
   }

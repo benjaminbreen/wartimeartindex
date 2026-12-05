@@ -135,7 +135,7 @@ export async function renderRecordPage(rawIdx, { getTemplate, getShard, siteUrl 
   const next = idx < RECORD_COUNT - 1 ? `<a class="text-action" href="/r/${idx + 1}" rel="next">Record ${idx + 1} →</a>` : "<span></span>";
 
   const body = `
-      <nav class="record-crumbs" aria-label="Breadcrumb"><a href="/">The Wartime Art Index</a><span aria-hidden="true">/</span><span>Record ${idx}</span></nav>
+      <nav class="record-crumbs" aria-label="Breadcrumb"><a href="/">The Wartime Art Index</a><span aria-hidden="true">/</span><span>Record ${idx}</span><span class="crumb-nav">${idx > 0 ? `<a href="/r/${idx - 1}" aria-label="Previous record" title="Previous (←)">‹</a>` : `<span aria-hidden="true">‹</span>`}${idx < RECORD_COUNT - 1 ? `<a href="/r/${idx + 1}" aria-label="Next record" title="Next (→)">›</a>` : `<span aria-hidden="true">›</span>`}</span></nav>
       <article class="record-layout" data-idx="${idx}">
         <figure class="record-figure">
           <div class="stage-frame large"><img src="${imagePath}" alt="${esc(title)}" decoding="async" /></div>

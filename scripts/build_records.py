@@ -441,6 +441,8 @@ def main() -> None:
     record_ai = load_jsonl(CACHE / "record_ai.jsonl", "idx")
     vis = load_jsonl(CACHE / "visual_descriptions.jsonl", "idx")
     replaced = load_jsonl(CACHE / "replaced_images.jsonl", "idx")
+    # Summaries written by Claude Opus 5.5 subagents (scripts/prepare_summary_batches.py --merge)
+    summaries = load_jsonl(CACHE / "summary_agents.jsonl", "idx")
 
     # Lot entries OCR'd from catalogue text pages (fetch_catalogue_text.py), keyed by (slug, lot)
     lot_text: dict[tuple, dict] = {}
@@ -629,6 +631,10 @@ def main() -> None:
                                f"is the {rep['source']} photograph from the ERR card.")
             if r.get("ai", {}).get("kind") == "no_artwork_placeholder":
                 r["ai"] = {}
+        summ = summaries.get(idx)
+        if summ:
+            # The new summary replaces the older AI description; conflicts came from the older pass and are dropped
+            r["ai"] = dict(r.get("ai") or {}, desc=summ["summary"], summary_by="Claude Opus 5.5", conflicts=[])
         records.append(r)
 
     # ---- shards ----
@@ -669,7 +675,7 @@ def main() -> None:
             r.get("title_en_mt", ""), r.get("owner", ""), (r.get("collection") or {}).get("name", ""),
             (r.get("collection") or {}).get("code", ""), r.get("description_orig", "")[:300],
             " ".join(e["value"] for e in r.get("events", [])), r.get("comments", "")[:200],
-            r.get("ai", {}).get("desc", "") if r.get("ai", {}).get("pass") == "record" else "",
+            r.get("ai", {}).get("desc", "") if r.get("ai", {}).get("pass") == "record" or r.get("ai", {}).get("summary_by") else "",
             " ".join(r.get("ai", {}).get("tags", [])) if r.get("ai", {}).get("pass") == "record" else "",
             "lot " + r["lot"] if r.get("lot") else "",
         ]))
