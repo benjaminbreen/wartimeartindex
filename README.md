@@ -35,7 +35,7 @@ npm run preview
 3. Vercel automatically detects Vite (`npm run build`, output `dist/`) and applies `vercel.json` (immutable caching headers and `Accept-Ranges: bytes` for thumbnail shards).
 4. The site's address, `https://www.wartimeartindex.app`, is used for `sitemap.xml`, canonical links and link-preview images. To build for another address, set the environment variable `SITE_URL`.
 
-Every file in `public/data/` is under 21 MB (369 record shards of about 130 KB each, and about 15 MB for the all-photographs wall), below standard GitHub and Vercel static-asset limits.
+Every file in `public/data/` is under 31 MB (369 record shards of about 130 KB each, and about 15 MB for the all-photographs wall), below standard GitHub and Vercel static-asset limits.
 
 Data URLs carry `?v=<hash of public/data>`, computed at build time in `vite.config.js`. `/data/*` is cached as immutable for a year, so any rebuilt data file reaches returning visitors under a new URL.
 
@@ -54,7 +54,7 @@ python3 scripts/build_search_files.py   # items.json and search.json, after any 
 python3 scripts/build_social_card.py    # public/og/home.jpg, the home page's link-preview image
 ```
 
-The browser loads only what each feature needs: the wall loads `mosaic.json` and `mosaic.bin`; the first search or filtered wall loads `items.json` (result-card fields, about 1.5 MB compressed); keyword search adds `search.json` (about 4 MB compressed); visual search and "find similar" add the embeddings (about 28 MB) and, for an uploaded photo, the model.
+The browser loads only what each feature needs: the wall loads `mosaic.json` and `mosaic.bin`; the first search or filtered wall loads `items.json` (result-card fields, about 1.5 MB compressed); keyword search adds `search.json` (about 8 MB compressed, half of it catalogue entries); visual search and "find similar" add the embeddings (about 28 MB) and, for an uploaded photo, the model.
 
 ## Building the records
 
@@ -64,7 +64,7 @@ Each item has a record (`public/data/records/rNNN.json`, 100 per file, loaded on
 | --- | --- | --- |
 | 1 | `scrape_err_cards.py` | Saves every ERR Jeu de Paume card (`errproject.org`, one request every 0.6 s) and parses all its fields: collection code, owner, movements, restitution, sources, image links. |
 | 2 | `ocr_plate_captions.py` | OCRs the printed caption beside each auction-catalogue photograph on the locally stored plate pages (lot number, artist, title). No network. |
-| 3 | `fetch_catalogue_text.py manifests`, `pages`, `parse` | Uses the Heidelberg IIIF manifests and page images (not the bot-checked HTML pages) to OCR catalogue text pages and split them into lot entries. The `pages` phase is long; `--annotated-first` does the annotated catalogues first. |
+| 3 | `fetch_catalogue_text.py manifests`, `pages`, `parse` | Uses the Heidelberg IIIF manifests and page images (not the bot-checked HTML pages) to OCR catalogue text pages and split them into lot entries. A line counts as a lot start when it begins with a number ("57." or "57 Karl…"); the longest rising run of such numbers in each catalogue is kept, so years, prices and page numbers drop out. The `pages` phase is long (about 37,000 pages at one a second); `--annotated-first` does the annotated catalogues first. |
 | 4 | `replace_err_placeholders.py fetch`, `pick`, `apply` | For ERR records whose photo was a file slip, downloads the Bundesarchiv scans linked from the card, picks the photograph of the object (check `scripts/cache/err_img_picks.jpg`; reject bad picks with `apply --reject idx,idx`), and writes its embedding and thumbnail into the index. `apply` needs the pilot's Python environment. |
 | 5 | `build_records.py` | Builds the record shards and `labels.json`: splits the Linz/Göring provenance strings into events, derives a status (missing, restituted, held by the Federal Republic, etc.), translates fixed vocabularies, and attaches captions and catalogue text. |
 | 6 | `enrich_records_ai.py --sources dhm,err,gs,wiki` | One request per record with the record text and one image. Answers are checked (fixed vocabularies, artist named in the title, no measurement tags) and stored with any problems found. Needs `OPENAI_API_KEY`. |

@@ -174,7 +174,52 @@ def phase_pages(argv: list[str]) -> None:
     print("done", flush=True)
 
 
-LOT_START = re.compile(r"^\s*[*+†„\"']?\s*(\d{1,4})\s*([a-c])?\s*[.,]\s+(\S.*)$")
+# A lot starts a line: its number (OCR sometimes reads 1 as "i"/"l" and 0 as "o"), an optional
+# a-c suffix, then either punctuation ("57." / "57,") or a space and a capital letter ("57 Karl Zewy").
+LOT_START = re.compile(
+    r"^\s*[*+†„\"']?\s*(\d[\dilo]{0,3})\s*([a-c])?(?:\s*[.,]\s+|\s+(?=[A-ZÄÖÜ(„\"]))(\S.*)$"
+)
+# the library's digitisation stamp at the foot of each page
+FOOTER = re.compile(r"digi\.ub|UNIVERSIT[ÄA]TS|BIBLIOTHEK|gef[oö]rdert\s+durch|https?:", re.I)
+OCR_DIGITS = str.maketrans({"i": "1", "l": "1", "o": "0"})
+
+
+def rising_run(cands: list[tuple[int, str, int]]) -> set[int]:
+    """Pick which numbered lines are lot starts: the longest run of rising lot numbers in the
+    catalogue (stray years, prices and page numbers fall out), split where it jumps by more than
+    150 and keeping only stretches of three or more. cands: (number, suffix, line position)."""
+    import bisect
+
+    keys = [n * 4 + (" abc".index(sfx) if sfx else 0) for n, sfx, _ in cands]
+    tails: list[int] = []  # smallest tail key of a rising run of each length
+    tail_at: list[int] = []
+    prev = [-1] * len(keys)
+    for i, k in enumerate(keys):
+        j = bisect.bisect_left(tails, k)
+        if j == len(tails):
+            tails.append(k)
+            tail_at.append(i)
+        else:
+            tails[j] = k
+            tail_at[j] = i
+        prev[i] = tail_at[j - 1] if j else -1
+    chain: list[int] = []
+    i = tail_at[-1] if tail_at else -1
+    while i >= 0:
+        chain.append(i)
+        i = prev[i]
+    chain.reverse()
+    keep: set[int] = set()
+    run: list[int] = []
+    for i in chain:
+        if run and cands[i][0] - cands[run[-1]][0] > 150:
+            if len(run) >= 3:
+                keep.update(run)
+            run = []
+        run.append(i)
+    if len(run) >= 3:
+        keep.update(run)
+    return keep
 
 
 def phase_parse() -> None:
@@ -182,33 +227,43 @@ def phase_parse() -> None:
     with OUT.open("w", encoding="utf-8") as f:
         for d in sorted(OCR_DIR.iterdir()) if OCR_DIR.exists() else []:
             slug = d.name
-            entries: dict[str, dict] = {}
-            cur = None
-            last_num = 0
+            # read every line of the catalogue, noting candidate lot starts
+            lines_all: list[tuple[str, str, str]] = []  # (page, label, line)
+            cands: list[tuple[int, str, int]] = []
             for p in sorted(d.glob("*.txt")):
                 lines = p.read_text(encoding="utf-8").splitlines()
                 label = lines[0][7:] if lines and lines[0].startswith("#label ") else ""
+                first_text = True
                 for ln in lines[1:]:
                     ln = ln.rstrip()
+                    if not ln.strip() or FOOTER.search(ln):
+                        continue
                     m = LOT_START.match(ln)
                     if m:
-                        num = int(m.group(1))
-                        # lot numbers rise through a catalogue; reject wild jumps (page numbers, years)
-                        if last_num == 0 or 0 < num - last_num <= 60 or (m.group(2) and num == last_num):
-                            key = m.group(1) + (m.group(2) or "")
-                            cur = {"slug": slug, "lot": key, "page": p.stem, "page_label": label,
-                                   "text": m.group(3).strip()}
-                            entries[key] = cur
-                            last_num = num
-                            continue
-                    if cur is not None:
-                        if not ln.strip():
-                            continue
-                        if re.match(r"^[A-ZÄÖÜ][A-ZÄÖÜ .,\-]{6,}$", ln.strip()):
-                            cur = None  # an artist or section heading starts a new block
-                            continue
-                        if len(cur["text"]) < 1500:
-                            cur["text"] += " " + ln.strip()
+                        num = int(m.group(1).translate(OCR_DIGITS))
+                        # the running head ("6 VERSTEIGERUNG ...") repeats the page number
+                        header = first_text and label and str(num) == label.strip()
+                        if num > 0 and not header:
+                            cands.append((num, m.group(2) or "", len(lines_all)))
+                    first_text = False
+                    lines_all.append((p.stem, label, ln))
+            starts = {cands[i][2]: cands[i] for i in rising_run(cands)}
+            entries: dict[str, dict] = {}
+            cur = None
+            for pos, (page, label, ln) in enumerate(lines_all):
+                if pos in starts:
+                    num, sfx, _ = starts[pos]
+                    m = LOT_START.match(ln)
+                    key = f"{num}{sfx}"
+                    cur = {"slug": slug, "lot": key, "page": page, "page_label": label, "text": m.group(3).strip()}
+                    entries.setdefault(key, cur)
+                    continue
+                if cur is not None:
+                    if re.match(r"^[A-ZÄÖÜ][A-ZÄÖÜ .,\-]{6,}$", ln.strip()):
+                        cur = None  # an artist or section heading starts a new block
+                        continue
+                    if len(cur["text"]) < 1500:
+                        cur["text"] += " " + ln.strip()
             for e in entries.values():
                 e["text"] = re.sub(r"-\s+(?=[a-zäöüß])", "", re.sub(r"\s+", " ", e["text"])).strip()
                 tafel = re.findall(r"(?:Abb\.|Tafel|Taf\.)\s*(\d+[a-z]?)", e["text"])
