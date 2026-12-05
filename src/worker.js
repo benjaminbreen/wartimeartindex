@@ -180,7 +180,8 @@ function loadItems(base) {
       .then((buf) => {
         data = decodeJson(buf);
         count = data.count;
-        post({ type: "meta-ready", count, typeCounts: data.type_counts });
+        const shown = data.lab.reduce((n, l) => n + (l && l[3] & 16 ? 0 : 1), 0);
+        post({ type: "meta-ready", count, shown, typeCounts: data.type_counts });
       })
       .catch((e) => {
         itemsPromise = null;
@@ -366,6 +367,9 @@ function passesCommonFilters(idx, filters) {
   const rec = data.items[idx];
   const src = rec[0];
 
+  // Items withdrawn from the index keep their record page for old links but never show up here.
+  if (data.lab[idx] && data.lab[idx][3] & 16) return false;
+
   // Hide photographs that are not the artwork ("Kein Bild" sheets, file slips) from visual
   // search. Keyword and status searches still list them, since the record itself is useful.
   {
@@ -397,7 +401,8 @@ function passesCommonFilters(idx, filters) {
   const sourceFilter = filters?.source || "all";
   if (sourceFilter === "gs" && src !== 0) return false;
   if (sourceFilter === "dhm" && src !== 1 && src !== 2) return false;
-  if (sourceFilter === "err" && src !== 3 && src !== 4) return false;
+  if (sourceFilter === "err" && src !== 3) return false;
+  if (sourceFilter === "wiki" && src !== 4) return false;
 
   const handexOnly = Boolean(filters?.handexOnly);
   const yearMin = Number(filters?.yearMin || 1933);
@@ -654,11 +659,15 @@ self.onmessage = async (e) => {
       const n = data.items.length;
       const seen = new Set(msg.exclude || []);
       const f = { source: msg.filters?.source, objectType: msg.filters?.objectType, yearMin: 0, yearMax: 9999 };
+      // Every eligible item, then a random pick: small archives (Wikimedia) fill the wall too.
+      const pool = [];
+      for (let idx = 0; idx < n; idx++) if (!seen.has(idx) && passesCommonFilters(idx, f)) pool.push(idx);
       const items = [];
-      for (let tries = 0; items.length < msg.count && tries < msg.count * 80; tries++) {
-        const idx = Math.floor(Math.random() * n);
-        if (seen.has(idx) || !passesCommonFilters(idx, f)) continue;
-        seen.add(idx);
+      for (let k = 0; k < msg.count && pool.length; k++) {
+        const j = Math.floor(Math.random() * pool.length);
+        const idx = pool[j];
+        pool[j] = pool[pool.length - 1];
+        pool.pop();
         const lab = data.lab[idx];
         items.push({ idx, src: data.items[idx][0], label: lab ? [lab[0], lab[1]].filter(Boolean).join(" — ") : `Record ${idx}` });
       }

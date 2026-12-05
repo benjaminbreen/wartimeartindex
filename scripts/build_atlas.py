@@ -57,7 +57,7 @@ SIM_COLS = 240  # similarity grid width; rows follow from the item count
 #   u8  year         sale year - 1900 for auction lots, 0 otherwise
 #   u8  initial      first letter of the artist's surname (ASCII A-Z), 0 when unknown
 #   u8  r, g, b      mean colour of the square crop
-#   u8  pad
+#   u8  hidden       1 when the item is withdrawn from the index (labels flag 16)
 KEY_FMT = "<IHHHBBBBBBBBBB"
 KEY_SIZE = struct.calcsize(KEY_FMT)
 
@@ -296,7 +296,7 @@ def main() -> None:
         ini = ord(ini) if ini and "A" <= ini <= "Z" else 0
         keys += struct.pack(
             KEY_FMT, int(sim_cell[i]), int(archive_rank[i]), int(artist_rank[i]), int(colour_rank[i]),
-            row[2], tidx, sidx, items[i][0], year, ini, r8, g8, b8, 0,
+            row[2], tidx, sidx, items[i][0], year, ini, r8, g8, b8, 1 if row[3] & 16 else 0,
         )
         titles.append([row[0], artists[i]])
     (DATA / "atlas_keys.bin").write_bytes(bytes(keys))
@@ -313,7 +313,7 @@ def main() -> None:
         "types": types,
         "subjects": subjects,
         "sources": ["German auction catalogues", "Linz (Sonderauftrag Linz)", "Göring collection",
-                    "ERR Jeu de Paume", "Wikimedia lost-art category"],
+                    "ERR Jeu de Paume", "Wikimedia Commons: paintings lost in the war"],
     }
     (DATA / "atlas.json").write_text(json.dumps(out, ensure_ascii=False, indent=1))
     print(f"done in {time.time() - t0:.0f}s; titles {(DATA / 'atlas_titles.json').stat().st_size / 1e6:.2f} MB")

@@ -112,7 +112,7 @@ let currentQueryUrl = null;
 let currentQueryLabel = "";
 let currentQueryIdx = -1;
 let currentRenderToken = 0;
-let totalRecords = 36877;
+let totalRecords = 36740;
 
 let mosaicTypes = [];
 let mosaicTiles = [];
@@ -205,7 +205,7 @@ function triggerRefilter() {
 }
 
 function setActiveSource(source) {
-  if (!["all", "gs", "dhm", "err"].includes(source)) source = "all";
+  if (!["all", "gs", "dhm", "err", "wiki"].includes(source)) source = "all";
   currentSource = source;
   sourceButtons.forEach((b) => {
     const on = b.dataset.source === source;
@@ -348,7 +348,8 @@ function filterMosaicPool() {
   return mosaicTiles.filter((t) => {
     if (currentSource === "gs" && t.src !== 0) return false;
     if (currentSource === "dhm" && t.src !== 1 && t.src !== 2) return false;
-    if (currentSource === "err" && t.src !== 3 && t.src !== 4) return false;
+    if (currentSource === "err" && t.src !== 3) return false;
+    if (currentSource === "wiki" && t.src !== 4) return false;
     if (currentObjType !== "all" && t.typeName) {
       if (currentObjType === "decorative") {
         if (!DECORATIVE_TYPE_NAMES.has(t.typeName)) return false;
@@ -407,6 +408,7 @@ const WALL_BATCH = MOSAIC_DISPLAY_COUNT;
 let wallShown = new Set();
 let wallLoading = false;
 let wallExhausted = false;
+let wallRetry = false; // a refreshed wall asked for more while an older request was still out
 let wallGeneration = 0;
 const pendingSamples = new Map();
 
@@ -426,7 +428,11 @@ function requestSample(count) {
 }
 
 async function loadMoreWall() {
-  if (wallLoading || wallExhausted || currentMode !== "archive" || !mosaicTiles.length) return;
+  if (wallLoading) {
+    wallRetry = true;
+    return;
+  }
+  if (wallExhausted || currentMode !== "archive" || !mosaicTiles.length) return;
   wallLoading = true;
   const gen = wallGeneration;
   mosaicMore.classList.add("busy");
@@ -450,6 +456,10 @@ async function loadMoreWall() {
   } finally {
     wallLoading = false;
     mosaicMore.classList.remove("busy");
+    if (wallRetry) {
+      wallRetry = false;
+      if (gen !== wallGeneration) loadMoreWall();
+    }
   }
 }
 
@@ -458,7 +468,8 @@ function updateWallSummary() {
     all: `${totalRecords.toLocaleString()} indexed wartime photographs`,
     gs: "German auction catalogues (1933–1945)",
     dhm: "Linz & Göring archives",
-    err: "ERR & wartime loss lists",
+    err: "the ERR's Jeu de Paume seizure records",
+    wiki: "Wikimedia Commons: paintings lost in the war",
   };
   const typeSuffix = currentObjType === "all" ? "" : ` · ${currentObjType}`;
   mosaicSummary.textContent = `Showing ${mosaicGrid.querySelectorAll(".mosaic-tile").length.toLocaleString()} random objects from ${sourceNames[currentSource] || sourceNames.all}${typeSuffix}.`;
@@ -476,7 +487,12 @@ function shuffled(arr) {
 function renderMosaicWall(shuffle = true) {
   let pool = filterMosaicPool();
   if (!pool.length) {
-    mosaicGrid.innerHTML = `<p style="grid-column:1/-1;color:var(--muted)">No wall samples match this filter combination.</p>`;
+    // Nothing from the bundled sample: ask the worker for the whole wall.
+    wallGeneration++;
+    wallExhausted = false;
+    wallShown = new Set();
+    mosaicGrid.innerHTML = "";
+    loadMoreWall();
     return;
   }
   if (shuffle) pool = shuffled(pool);
@@ -486,13 +502,14 @@ function renderMosaicWall(shuffle = true) {
   for (const tile of shown) frag.appendChild(makeMosaicTile(tile));
 
   wallGeneration++;
-  wallLoading = false;
   wallExhausted = false;
   wallShown = new Set(shown.map((t) => t.idx));
   mosaicGrid.innerHTML = "";
   mosaicGrid.appendChild(frag);
   mosaicCaption.textContent = "Click any object to read its visual analysis or find similar works";
   updateWallSummary();
+  // A short wall leaves the "more" marker already on screen, so the observer would not fire again.
+  if (shown.length < MOSAIC_DISPLAY_COUNT) loadMoreWall();
 }
 
 /* ---------------- Record panel ---------------- */
@@ -746,7 +763,7 @@ function runKeywordQuery(rawQuery) {
   queryNameEl.textContent = browsing ? statusFilterEl.options[statusFilterEl.selectedIndex].text : `“${q}”`;
   showResultsView("keyword");
   showResultSkeleton();
-  showStatus(browsing ? "Listing matching records…" : `Searching 36,877 wartime records for “${q}”…`, 40);
+  showStatus(browsing ? "Listing matching records…" : `Searching 36,740 wartime records for “${q}”…`, 40);
   syncUrl();
 
   worker.postMessage({
@@ -797,7 +814,7 @@ function submitCurrentPhotoQuery() {
   const inner = renderGrayCropRgba(currentImageBitmap, baseInset + 0.10, 512);
   const aspect = outer.w / Math.max(1, outer.h);
 
-  showStatus("Searching 36,877 wartime photographs…", 20);
+  showStatus("Searching 36,740 wartime photographs…", 20);
   worker.postMessage(
     {
       type: "embed-and-search",
@@ -1034,14 +1051,13 @@ async function renderResults(msg) {
 worker.onmessage = (e) => {
   const msg = e.data;
   if (msg.type === "meta-ready") {
-    totalRecords = msg.count;
+    totalRecords = msg.shown ?? msg.count;
     thumbs.init().catch(() => {});
   } else if (msg.type === "index-progress") {
     if (currentMode === "visual") {
       showStatus(`Loading visual index (${msg.loadedMb} / ${msg.totalMb} MB)…`, msg.pct);
     }
   } else if (msg.type === "index-ready") {
-    totalRecords = msg.manifest.count;
     thumbs.init(msg.manifest.thumb_idx_file).catch(() => {});
   } else if (msg.type === "status") {
     showStatus(msg.text, msg.pct ?? null);

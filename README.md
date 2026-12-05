@@ -1,10 +1,13 @@
 # The Wartime Art Index
 
-A static, browser-local visual search index for **36,877 wartime art photographs** from 1933–1945 European provenance archives:
+A static, browser-local visual search index for **36,740 wartime art photographs** from 1933–1945 European provenance archives:
 
 - **27,231** individual auction-lot photographs cropped from digitized 1933–1945 German auction catalogues (Heidelberg University Library / Getty Research Institute *German Sales*)
 - **7,370** photographs from the Deutsches Historisches Museum databases for *Sonderauftrag Linz* and the Hermann Göring collection
-- **2,276** wartime confiscation and loss photographs, primarily from the ERR Jeu de Paume inventory
+- **2,026** photographs from the ERR's Jeu de Paume records of seized art
+- **113** paintings lost in the war, from Wikimedia Commons: 110 from the category "Paintings lost from Kaiser-Friedrich-Museum" and 3 from "Lost paintings" whose Commons description says they were lost in the war
+
+The data files still hold 137 more Wikimedia items, kept so old links work: the "Entartete Kunst" category set and the rest of "Lost paintings". They are marked withdrawn (labels flag 16) and left out of search, the walls and the atlas; their record pages say so and carry `noindex`. The rule is in `wiki_withdrawn` in `scripts/build_records.py`.
 
 Everything runs locally in the user's web browser using `Xenova/dinov2-base` (`fp16` ONNX weights via `@huggingface/transformers` on WASM SIMD) against sharded `int8` embeddings and HTTP Range-fetched WebP thumbnails. No backend servers, no paid APIs, and uploaded images never leave the user's device.
 

@@ -122,10 +122,24 @@ ERR_OPERATIONS = {
 }
 
 WIKI_SOURCES = {
-    "flakturm_kfm": "Wikimedia Commons: Berlin museum paintings lost in the Friedrichshain flak-tower fires, May 1945",
-    "entartete_kunst": "Wikimedia Commons: 'Degenerate art' and related wartime documents",
-    "wm_lost": "Wikimedia Commons: lost and stolen artworks",
+    "flakturm_kfm": "Wikimedia Commons, category “Paintings lost from Kaiser-Friedrich-Museum”",
+    "entartete_kunst": "Wikimedia Commons, category “Entartete Kunst”",
+    "wm_lost": "Wikimedia Commons, category “Lost paintings”",
 }
+
+# Wikimedia items kept in the index. The "Entartete Kunst" set mixes works by artists the Nazis
+# condemned with plaques, modern photographs and documents, and does not show that a given work was
+# seized, so it is withdrawn. "Lost paintings" covers losses of every period; only items whose Commons
+# text ties the loss to the Second World War stay.
+WIKI_WAR_LOSS = re.compile(r"lost in 194\d|missing since|world war|wwii", re.I)
+
+
+def wiki_withdrawn(srcname: str, text: str) -> str:
+    if srcname == "entartete_kunst":
+        return "Withdrawn: the Commons category “Entartete Kunst” does not show that this item was seized."
+    if srcname == "wm_lost" and not WIKI_WAR_LOSS.search(text):
+        return "Withdrawn: the Commons description does not link this loss to the Nazi era or the war."
+    return ""
 
 
 
@@ -653,10 +667,17 @@ def main() -> None:
                     "description_orig": norm_space(m.get("description", "")),
                     "collection": {"name": WIKI_SOURCES.get(srcname, "Wikimedia Commons"), "code": "", "about": "",
                                    "operation": ""},
-                    "status": {"code": "missing", "label": "Destroyed or lost (per Wikimedia category)"}
-                    if srcname in ("flakturm_kfm", "wm_lost") else {"code": "unknown", "label": "Wartime document"},
+                    "status": {"code": "missing", "label": "Lost from the Berlin Kaiser-Friedrich-Museum in 1945 (per Wikimedia Commons)"}
+                    if srcname == "flakturm_kfm" else
+                    {"code": "missing", "label": "Lost during the Second World War (per Wikimedia Commons)"}
+                    if srcname == "wm_lost" else {"code": "unknown", "label": "Not in the index"},
                     "url": m.get("page_url") or rec[4],
                 })
+                gone = wiki_withdrawn(srcname, " ".join([r["title_orig"], r["description_orig"]]))
+                if gone:
+                    r["withdrawn"] = gone
+                    r["status"] = {"code": "unknown", "label": "Withdrawn from the index", "detail": gone[len("Withdrawn: "):][:1].upper() + gone[len("Withdrawn: ") + 1:]}
+                    stats["wiki_withdrawn"] += 1
                 if r["artist"] and r["title_orig"].lower().startswith(r["artist"].lower()):
                     r["title_orig"] = r["title_orig"][len(r["artist"]):].lstrip(" -–—,:") or r["title_orig"]
 
@@ -745,6 +766,9 @@ def main() -> None:
         kind = r.get("ai", {}).get("kind", "")
         if kind == "no_artwork_placeholder":
             flag_bits |= 8  # no photograph of the object
+        if r.get("withdrawn"):
+            flag_bits |= 16  # withdrawn from the index: kept for old links, hidden everywhere else
+            search = ""
         labels["items"].append([title[:140], sub, STATUS_CODES.index(st) if st in STATUS_CODES else 0, flag_bits,
                                 norm_space(search).lower()[:900],
                                 OBJECT_TYPES.index(kind) if kind in OBJECT_TYPES else -1])
@@ -755,7 +779,9 @@ def main() -> None:
     mj_path = DATA_DIR / "mosaic.json"
     if mj_path.exists():
         mj = json.loads(mj_path.read_text(encoding="utf-8"))
-        for t in mj.get("tiles", []):
+        mj["tiles"] = [t for t in mj.get("tiles", []) if not labels["items"][t[0]][3] & 16]
+        mj["count"] = len(mj["tiles"])
+        for t in mj["tiles"]:
             if len(t) >= 6:
                 lab = labels["items"][t[0]]
                 t[5] = lab[0] + (f" — {lab[1]}" if lab[1] else "")

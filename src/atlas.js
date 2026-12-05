@@ -58,7 +58,7 @@ const TYPE_LABELS = {
   decorative_other: "Other decorative objects",
   no_artwork_placeholder: "No photograph of the object",
 };
-const SOURCE_LABELS = ["German auction catalogues", "Sonderauftrag Linz", "Göring collection", "ERR Jeu de Paume", "Wikimedia lost-art category"];
+const SOURCE_LABELS = ["German auction catalogues", "Sonderauftrag Linz", "Göring collection", "ERR Jeu de Paume", "Wikimedia Commons: paintings lost in the war"];
 
 // ---------------------------------------------------------------- DOM
 const $ = (id) => document.getElementById(id);
@@ -76,6 +76,7 @@ const matchEl = $("atlas-match");
 
 // ---------------------------------------------------------------- state
 let N = 0;
+let visibleCount = 0; // N less the withdrawn items
 let info = null;
 let keys = null; // DataView
 let titles = null; // [[title, artist], ...]
@@ -100,6 +101,7 @@ const simCell = (i) => keys.getUint32(i * KEY_SIZE, true);
 const archiveRank = (i) => keys.getUint16(i * KEY_SIZE + 4, true);
 const artistRank = (i) => keys.getUint16(i * KEY_SIZE + 6, true);
 const toneRank = (i) => keys.getUint16(i * KEY_SIZE + 8, true);
+const hiddenOf = (i) => keys.getUint8(i * KEY_SIZE + 19) === 1;
 const statusOf = (i) => info.status_codes[keys.getUint8(i * KEY_SIZE + 10)] || "";
 const typeOf = (i) => {
   const t = keys.getUint8(i * KEY_SIZE + 11);
@@ -214,11 +216,13 @@ function buildGrouped(groups) {
     if (Number.isNaN(x)) continue;
     cellMap[pos[i * 2 + 1] * cols + x] = i;
   }
+  // Items left out of the arrangement (withdrawn) are parked far off the wall.
+  for (let i = 0; i < N * 2; i++) if (Number.isNaN(pos[i])) pos[i] = -1e5;
   return { pos, cols, rows, cellMap, labels };
 }
 
 function computeLayout(mode) {
-  const all = Array.from({ length: N }, (_, i) => i);
+  const all = Array.from({ length: N }, (_, i) => i).filter((i) => !hiddenOf(i));
   const groupBy = (keyFn, order, labelFn, within = "likeness") => {
     const m = new Map();
     for (const i of all) {
@@ -664,8 +668,8 @@ function applyFilters() {
   let shown = 0;
   filtering = Boolean(src !== "all" || st !== "any" || words.length);
   for (let i = 0; i < N; i++) {
-    let ok = true;
-    if (src !== "all") {
+    let ok = !hiddenOf(i);
+    if (ok && src !== "all") {
       const s = srcOf(i);
       ok = src === "dhm" ? s === 1 || s === 2 : s === +src;
     }
@@ -685,7 +689,7 @@ function applyFilters() {
   gl.bindBuffer(gl.ARRAY_BUFFER, buf.a_dim);
   gl.bufferData(gl.ARRAY_BUFFER, next, gl.DYNAMIC_DRAW);
   dimStart = performance.now();
-  matchEl.textContent = filtering ? `${shown.toLocaleString()} of ${N.toLocaleString()}` : "";
+  matchEl.textContent = filtering ? `${shown.toLocaleString()} of ${visibleCount.toLocaleString()}` : "";
   for (const [i, img] of hiresNodes) img.style.opacity = String(next[i * 2 + 1]);
   dirty = true;
 }
@@ -940,7 +944,9 @@ async function boot() {
     simX[i] = simCell(i) % info.sim.cols;
     simY[i] = Math.floor(simCell(i) / info.sim.cols);
   }
-  $("atlas-count").textContent = N.toLocaleString();
+  visibleCount = 0;
+  for (let i = 0; i < N; i++) if (!hiddenOf(i)) visibleCount++;
+  $("atlas-count").textContent = visibleCount.toLocaleString();
   const smallP = loadImage(dataUrl(info.small.file));
   initGL();
   resize();

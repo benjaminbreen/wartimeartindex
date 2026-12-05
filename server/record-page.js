@@ -119,6 +119,7 @@ export async function renderRecordPage(rawIdx, { getTemplate, getShard, siteUrl 
   const noImage = Boolean(rec.ai && rec.ai.kind === "no_artwork_placeholder");
 
   const head = [
+    ...(rec.withdrawn ? [`<meta name="robots" content="noindex" />`] : []),
     `<meta name="description" content="${esc(desc)}" />`,
     `<link rel="canonical" href="${esc(pageUrl)}" />`,
     `<meta property="og:type" content="article" />`,
