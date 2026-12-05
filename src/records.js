@@ -237,6 +237,26 @@ function saleSections(rec) {
   return out;
 }
 
+/** The Linz or Göring record's provenance events in order, with a Munich Central Collecting Point step
+ *  (from the record's collecting point number) before the first post-war event. Rows and journey-map
+ *  step numbers both count these. */
+export function dhmRouteSteps(rec) {
+  const evs = rec.events || [];
+  const ccp = (rec.ids || []).find(([k]) => /Central Collecting Point/.test(k));
+  let at = -1;
+  if (ccp) {
+    at = evs.findIndex((e) => ["restitution", "after", "last_location", "today"].includes(e.k));
+    if (at < 0) at = evs.length;
+  }
+  const out = [];
+  evs.forEach((e, i) => {
+    if (i === at) out.push({ kind: "ccp", text: "Munich Central Collecting Point", no: ccp[1] });
+    out.push({ kind: e.k, text: e.value || "", ev: e });
+  });
+  if (ccp && at === evs.length) out.push({ kind: "ccp", text: "Munich Central Collecting Point", no: ccp[1] });
+  return out;
+}
+
 function dhmSections(rec) {
   const obj = dl([
     ["Artist", rec.artist],
@@ -249,17 +269,26 @@ function dhmSections(rec) {
     ["Size", rec.dims],
     ...(rec.ids || []).map(([k, v]) => [k, v]),
   ]);
-  const events = (rec.events || [])
-    .map((e) => {
+  // Each row is a numbered step; the journey map (src/journey-map.js) places the rows that name a town.
+  const events = dhmRouteSteps(rec)
+    .map((st, i) => {
+      if (st.kind === "ccp") {
+        return `<li class="ev ev-ccp" data-stop="${i + 1}"><span class="ev-label">After the war</span><span class="ev-val"><span class="ev-stop" aria-hidden="true">${
+          i + 1
+        }</span>Munich Central Collecting Point<span class="ev-cat">Collecting point no. ${esc(st.no)}</span></span></li>`;
+      }
+      const e = st.ev;
       const val = e.value_en ? `${e.value_en}` : e.value;
       const cat = e.cat_en || e.cat;
-      return `<li class="ev ev-${esc(e.k)}"><span class="ev-label">${esc(e.label)}</span><span class="ev-val">${esc(
-        val || "—"
-      )}${cat ? `<span class="ev-cat">${esc(cat)}</span>` : ""}</span></li>`;
+      return `<li class="ev ev-${esc(e.k)}" data-stop="${i + 1}"><span class="ev-label">${esc(
+        e.label
+      )}</span><span class="ev-val"><span class="ev-stop" aria-hidden="true">${i + 1}</span>${esc(val || "—")}${
+        cat ? `<span class="ev-cat">${esc(cat)}</span>` : ""
+      }</span></li>`;
     })
     .join("");
   const provHtml = events
-    ? `<ol class="rec-events">${events}</ol><p class="rec-note">From the Deutsches Historisches Museum database. Names and places are given as recorded; category labels are translated.</p>`
+    ? `<ol class="rec-events rec-journey">${events}</ol><p class="rec-note">From the Deutsches Historisches Museum database. Names and places are given as recorded; category labels are translated. The Munich Central Collecting Point step comes from the record's collecting point number.</p>`
     : "";
   const orig = rec.prov_orig
     ? `<details class="rec-details"><summary>Provenance as written in the database (German)</summary><p class="rec-pre" lang="de">${esc(

@@ -1,19 +1,95 @@
-/* Journey map for ERR records: a stipple map of the towns named on the card, linked to the Journey
-   list. Hovering or focusing a step in the list lights its town; hovering a town lights its steps.
+/* Journey map for ERR, Linz and Göring records: a stipple map of the towns named on the record, linked
+   to the Journey (ERR) or Provenance (Linz, Göring) list. Hovering or focusing a step in the list lights its town; hovering a town lights its steps.
    A tap or click (or Enter) pins the highlight until the same step or town is chosen again.
 
    Solid legs join consecutive steps on the card. A dashed leg crosses a step with no town, so the
    card does not say the work went straight there. The post-war return to France, Belgium or the
-   Netherlands is a dashed last leg to the country, in the colour of the record's status. */
+   Netherlands is a dashed last leg to the country, in the colour of the record's status; a Linz or
+   Göring restitution to another country is drawn the same way. A dashed leg across a step that names
+   Göring, Hitler, the ERR or another agent but no town is labelled "via ...". */
 
 import { dataUrl } from "./data.js";
-import { errPlaceSteps, errReturnSteps } from "./records.js";
+import { errPlaceSteps, errReturnSteps, dhmRouteSteps } from "./records.js";
 
 const NS = "http://www.w3.org/2000/svg";
 // Below this width the record page stacks its columns, so the map moves next to the Journey list.
 const NARROW = "(max-width: 860px)";
-// Country label on the map that a return leg ends at.
-const RETURN_LABEL = { France: "FRANCE", Belgium: "BELGIUM", "the Netherlands": "NETHERLANDS" };
+// Restitution countries as the Linz and Göring records write them.
+const DE_COUNTRY = {
+  Frankreich: "France", Niederlande: "the Netherlands", Belgien: "Belgium", Österreich: "Austria",
+  Östereich: "Austria", Italien: "Italy", CSSR: "Czechoslovakia", Tschechoslowakei: "Czechoslovakia",
+  Jugoslawien: "Yugoslavia", Polen: "Poland", Luxemburg: "Luxembourg", Ungarn: "Hungary", Schweiz: "Switzerland",
+};
+// Linz and Göring event kinds whose value can name a town.
+const DHM_PLACE_KINDS = new Set(["prior", "delivery", "confiscation", "forced_sale", "last_location", "today"]);
+/** Country a Linz or Göring restitution value names first ("Niederlande (Nederland Kunstbezit ...)"). */
+const deCountry = (v) => {
+  let best = null;
+  for (const c of Object.keys(DE_COUNTRY)) {
+    const i = v.search(new RegExp(`(^|[^\\p{L}])${c}(?![\\p{L}])`, "u"));
+    if (i >= 0 && (!best || i < best[0])) best = [i, DE_COUNTRY[c]];
+  }
+  return best ? best[1] : null;
+};
+
+const fold = (s) =>
+  String(s || "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+/** Who moved the work at a step that names no town, as a short label, or "". */
+function agentOf(text) {
+  const t = fold(text).trim();
+  if (/^h\.? ?g\.?$|goring|goering/.test(t)) return "Göring";
+  if (/^a\.? ?h\.?$|hitler/.test(t)) return "Hitler";
+  if (/devisenschutz|\bdsk\b/.test(t)) return "currency police (DSK)";
+  if (/lohse/.test(t)) return "Lohse";
+  if (/\bhofer\b/.test(t)) return "Hofer";
+  if (/fabiani/.test(t)) return "Fabiani";
+  if (/einsatzstab|^err$/.test(t)) return "the ERR";
+  return "";
+}
+
+let dhmRules = null;
+/** Town for a Linz or Göring event value: the earliest match in the text after the first " / ". */
+function dhmTown(map, value) {
+  if (!dhmRules) dhmRules = (map.dhm || []).map(([p, n]) => [new RegExp(p), n]);
+  const text = fold(value.includes(" / ") ? value.slice(value.indexOf(" / ") + 3) : value);
+  let best = null;
+  for (const [rx, node] of dhmRules) {
+    const m = rx.exec(text);
+    if (m && (!best || m.index < best[0])) best = [m.index, node];
+  }
+  return best ? best[1] : null;
+}
+
+/** The record's steps in list order: {stop, node, unsure, ret, text}. node is a town id or null;
+ *  ret is a country for a post-war return leg. */
+function routeSteps(rec, map) {
+  if (rec.src === 3) {
+    const places = errPlaceSteps(rec);
+    const out = places.map((p, i) => {
+      const hit = p.place && map.places[p.place];
+      return { stop: i + 1, node: hit ? hit[0] : null, unsure: Boolean(hit && hit[1]), ret: null, text: p.place };
+    });
+    errReturnSteps(rec).forEach((r, k) => out.push({ stop: places.length + k + 1, node: null, unsure: false, ret: r.country, text: "" }));
+    return out;
+  }
+  if (rec.src === 1 || rec.src === 2) {
+    return dhmRouteSteps(rec).map((st, i) => ({
+      stop: i + 1,
+      node: st.kind === "ccp" ? "munich" : DHM_PLACE_KINDS.has(st.kind) && st.text ? dhmTown(map, st.text) : null,
+      unsure: st.text.includes("?"),
+      ret:
+        st.kind === "restitution" || (st.kind === "after" && /restitution/i.test(st.text))
+          ? deCountry(`${st.text} ${st.ev?.cat || ""}`)
+          : null,
+      text: st.kind === "ccp" ? "" : st.text,
+    }));
+  }
+  return [];
+}
 
 let mapPromise = null;
 
@@ -59,14 +135,25 @@ function stippleDots(mask, vx, vy, vw, vh, step) {
 }
 
 /** Group the record's place steps by town; towns closer than `near` map units share one marker.
- *  Post-war returns follow as their own markers (ret: true) at the country's label, if any town is placed. */
+ *  Post-war returns follow as their own markers (ret: true), if any town is placed. */
 function stopsByTown(rec, map, near) {
   const towns = [];
-  const places = errPlaceSteps(rec);
-  places.forEach((p, i) => {
-    const hit = p.place && map.places[p.place];
-    if (!hit) return;
-    const [id, unsure] = hit;
+  const rets = [];
+  for (const st of routeSteps(rec, map)) {
+    if (st.ret) {
+      const r = map.returns?.[st.ret];
+      if (!r) continue;
+      const name = st.ret.replace(/^the /, "");
+      const same = rets.find((t) => t.names[0] === name);
+      if (same) {
+        same.stops.push(st.stop);
+        continue;
+      }
+      rets.push({ x: r[0], y: r[1], ids: [], names: [name], stops: [st.stop], unsure: false, ret: true, country: r[2] });
+      continue;
+    }
+    if (!st.node || !map.nodes[st.node]) continue;
+    const id = st.node;
     const [x, y, name] = map.nodes[id];
     let t = towns.find((t) => t.ids.includes(id)) || towns.find((t) => Math.hypot(t.x - x, t.y - y) < near);
     if (!t) {
@@ -77,17 +164,10 @@ function stopsByTown(rec, map, near) {
       t.ids.push(id);
       t.names.push(name);
     }
-    t.stops.push(i + 1);
-    t.unsure = t.unsure && Boolean(unsure);
-  });
-  if (!towns.length) return towns;
-  errReturnSteps(rec).forEach((r, k) => {
-    const lab = map.labels.find(([text]) => text === RETURN_LABEL[r.country]);
-    if (!lab) return;
-    const name = r.country.replace(/^the /, "").replace(/^./, (c) => c.toUpperCase());
-    towns.push({ x: lab[1], y: lab[2], ids: [], names: [name], stops: [places.length + k + 1], unsure: false, ret: true, country: lab[0] });
-  });
-  return towns;
+    t.stops.push(st.stop);
+    t.unsure = t.unsure && st.unsure;
+  }
+  return towns.length ? towns.concat(rets) : towns;
 }
 
 const overlaps = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
@@ -134,7 +214,7 @@ export async function mountJourneyMap(rec, host, rail, base) {
   host.querySelector(".jmap")?.remove();
   rail.querySelector(".jmap")?.remove();
   host.dataset.jmapFor = rec ? String(rec.idx) : "";
-  if (!rec || rec.src !== 3) return () => {};
+  if (!rec || ![1, 2, 3].includes(rec.src)) return () => {};
   const map = await loadMap(base);
   if (!map || host.dataset.jmapFor !== String(rec.idx)) return () => {};
   host.querySelector(".jmap")?.remove();
@@ -142,6 +222,8 @@ export async function mountJourneyMap(rec, host, rail, base) {
 
   // Frame the towns on this record in a landscape box, with room for the town names at the sides.
   const pre = stopsByTown(rec, map, 0);
+  // With no town to show, the step numbers in the list mean nothing, so they are hidden.
+  rail.querySelector(".rec-journey")?.classList.toggle("no-map", !pre.length);
   if (!pre.length) return () => {};
   const xs = pre.map((t) => t.x);
   const ys = pre.map((t) => t.y);
@@ -243,13 +325,13 @@ export async function mountJourneyMap(rec, host, rail, base) {
     st = drawMap(svg, map, rec, { vx, vy, vw, vh, u: vw / shown });
     svg.setAttribute(
       "aria-label",
-      `Map of the towns on the card, with borders of January 1939: ${st.towns.map((t) => t.names.join(" / ")).join(", ")}`
+      `Map of the towns on the record, with borders of January 1939: ${st.towns.map((t) => t.names.join(" / ")).join(", ")}`
     );
     rows.forEach((r) => {
       const placed = st.order[+r.dataset.stop] !== undefined;
       r.classList.toggle("ev-placed", placed);
       r.classList.toggle("ev-unplaced", !placed);
-      r.title = placed ? "" : "No town named, so not on the map";
+      r.title = placed ? "" : "No town given, so not on the map";
       if (placed) r.tabIndex = 0;
       else r.removeAttribute("tabindex");
     });
@@ -270,7 +352,7 @@ export async function mountJourneyMap(rec, host, rail, base) {
     });
     const gap = st.legs.some((l) => l.g.classList.contains("gap"));
     const ret = st.legs.some((l) => l.g.classList.contains("ret"));
-    const why = [gap && "a step with no town on the card", ret && "the return after the war"].filter(Boolean).join(", or ");
+    const why = [gap && "a step with no town given", ret && "the return after the war"].filter(Boolean).join(", or ");
     cap.textContent = why ? `${borders} Dashed lines: ${why}.` : borders;
     pin = null;
   };
@@ -294,6 +376,7 @@ function drawMap(svg, map, rec, frame) {
   const order = []; // town index for each placed step
   towns.forEach((t, ti) => t.stops.forEach((s) => (order[s] = ti)));
   const seq = order.map((ti, s) => ({ s, ti })).filter((o) => o.ti !== undefined);
+  const steps = routeSteps(rec, map);
   const labels = placeLabels(towns, frame);
 
   el("path", { d: stippleDots(map.mask, vx, vy, vw, vh, 4 * u), class: "jmap-land", "stroke-width": (1.5 * u).toFixed(2) }, svg);
@@ -302,6 +385,7 @@ function drawMap(svg, map, rec, frame) {
   const countryLayer = el("g", {}, svg);
   // Legs between consecutive placed steps. A leg that skips a step with no town is dashed.
   const legs = [];
+  const viaBoxes = [];
   const legLayer = el("g", { class: "jmap-legs" }, svg);
   for (let i = 1; i < seq.length; i++) {
     const a = towns[seq[i - 1].ti];
@@ -323,6 +407,16 @@ function drawMap(svg, map, rec, frame) {
     const ang = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
     const c = 3.2 * u;
     el("path", { d: `M${-c} ${-c}L${c * 0.6} 0L${-c} ${c}`, class: "jmap-chev", transform: `translate(${mx} ${my}) rotate(${ang})` }, g);
+    // Name who moved it, where the skipped steps say so.
+    if (kind === " gap") {
+      const via = [...new Set(steps.filter((st) => st.stop > seq[i - 1].s && st.stop < seq[i].s).map((st) => agentOf(st.text)).filter(Boolean))];
+      if (via.length) {
+        const vt = el("text", { x: mx, y: my - 6 * u, class: "jmap-via", "font-size": (9 * u).toFixed(2), "stroke-width": (3 * u).toFixed(2) }, g);
+        vt.textContent = `via ${via.join(", ")}`;
+        const vw2 = vt.textContent.length * 3 * u;
+        viaBoxes.push([mx - vw2, my - 14 * u, 2 * vw2, 10 * u]);
+      }
+    }
     legs.push({ g, from: seq[i - 1].s, to: seq[i].s });
   }
 
@@ -349,7 +443,7 @@ function drawMap(svg, map, rec, frame) {
   });
   // Country names, skipping any that would cross a town label or marker, and the country a return ends in.
   const skip = new Set(towns.filter((t) => t.ret).map((t) => t.country));
-  const boxes = labels.map((L) => L.box).concat(towns.map((t) => [t.x - 8 * u, t.y - 8 * u, 16 * u, 16 * u]));
+  const boxes = labels.map((L) => L.box).concat(viaBoxes, towns.map((t) => [t.x - 8 * u, t.y - 8 * u, 16 * u, 16 * u]));
   for (const [text, x, y] of map.labels) {
     if (skip.has(text)) continue;
     const half = text.length * 4.2 * u;

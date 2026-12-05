@@ -1987,6 +1987,17 @@ a.nav-link {
   fill: var(--jmap-ret);
   stroke: var(--jmap-ret);
 }
+.jmap-via {
+  font-family: var(--font-mono);
+  fill: var(--muted);
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: var(--jmap-bg);
+  stroke-linejoin: round;
+}
+.rec-journey.no-map .ev-stop {
+  display: none;
+}
 .jmap-leader {
   stroke: var(--muted);
   fill: none;
