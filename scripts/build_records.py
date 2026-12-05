@@ -342,6 +342,12 @@ def split_artist_title(title: str) -> tuple[str, str]:
 # ---------------------------------------------------------------------------
 
 
+ABOUT_STARTERS = re.compile(
+    r"(The|This|These|There|It|Its|He|She|His|Her|They|Their|We|All|Most|Some|After|Although|Before|"
+    r"During|In|On|At|From|Native|Youngest|Little|Nothing|No|A|An|Born|Little|Very|Only|Unlike|While)\b"
+)
+
+
 def err_collection(raw: str) -> dict:
     """'(MA-B (2 A)) Möbel-Aktion Bilder' -> code 'MA-B (2 A)', name 'Möbel-Aktion Bilder'."""
     raw = norm_space(raw)
@@ -354,14 +360,52 @@ def err_collection(raw: str) -> dict:
             if depth == 0:
                 code, rest = raw[1:i], raw[i + 1 :].strip()
                 break
-    name, note = rest, ""
-    for sep in ("--", " - ", "—"):
-        if sep in rest:
-            name, note = rest.split(sep, 1)
+    # The ERR project writes "Name--About the collection" or "Name-About the collection". Owner names
+    # can contain hyphens too ("Louis-Hirsch", "Seligmann-Alphandery"), and the paragraph can contain
+    # dashes ("three parts--the largest"), so pick the separator whose tail reads as the paragraph:
+    # first one starting with a sentence word ("The", "Native"...), else one whose tail names the owner
+    # again, else the first one followed by a sentence.
+    name, about = rest, ""
+    seps = [m for m in re.finditer(r"\s*(?:--|-|—)\s*(?=[A-Z\"„\[])", rest)
+            if re.search(r"[.!?](\s|$)", rest[m.end():]) and len(rest[m.end():]) > 25]
+    pick = None
+    for m in seps:
+        if re.match(ABOUT_STARTERS, rest[m.end():]):
+            pick = m
             break
+    if pick is None:
+        for m in seps:
+            last = re.split(r"[\s\-]", rest[: m.start()].strip())[-1]
+            first_word = rest[m.end():].split(" ", 1)[0]
+            if len(last) > 2 and "-" not in first_word and last in rest[m.end(): m.end() + 60]:
+                pick = m
+                break
+    if pick is None and seps:
+        pick = seps[0]
+    if pick is not None:
+        name, about = rest[: pick.start()], rest[pick.end():]
+    elif len(rest) > 90 and re.search(r"[.!?]\s", rest):
+        name, about = "", rest  # no name, only the paragraph
     code_main = re.split(r"[\s(]", code.strip())[0] if code else ""
     op = ERR_OPERATIONS.get(code_main, "")
-    return {"code": code.strip(), "name": name.strip(), "note": note.strip(), "operation": op}
+    return {"code": code.strip(), "name": name.strip(), "about": about.strip(), "operation": op}
+
+
+def err_moves(trans: list[dict]) -> list[dict]:
+    """The card lists 'Transfer place' then 'Transfer date', in order. Keep each date with the place
+    just before it; a place with no date, or a date with no place, is kept on its own."""
+    moves: list[dict] = []
+    for t in trans:
+        v = norm_space(t.get("value", ""))
+        if not v:
+            continue
+        if t["kind"] == "place":
+            moves.append({"place": v, "date": ""})
+        elif moves and not moves[-1]["date"] and moves[-1]["place"]:
+            moves[-1]["date"] = v
+        else:
+            moves.append({"place": "", "date": v})
+    return moves
 
 
 def err_status(c: dict) -> dict:
@@ -568,8 +612,9 @@ def main() -> None:
                     "ids": [["ERR inventory", norm_space((c.get("inventory") or rec[1]).replace("\n", " · "))]]
                     + ([["Munich Central Collecting Point no.", c["munich_no."]]] if c.get("munich_no.") else []),
                     "intake": norm_space(" ".join(filter(None, [c.get("intake_place", ""), c.get("intake_date", "")]))),
-                    "places": [t["value"] for t in trans if t["kind"] == "place"],
-                    "dates": sorted({t["value"] for t in trans if t["kind"] == "date"}),
+                    "moves": err_moves(trans),
+                    "signed": c.get("signed", ""),
+                    "medium": c.get("medium", ""),
                     "comments": c.get("comments", ""),
                     "literature": c.get("literature", ""),
                     "sources": [s.strip() for s in re.split(r";\s*(?=[A-Z])", c.get("sources", "")) if s.strip()],
@@ -591,7 +636,7 @@ def main() -> None:
                     "title_orig": re.sub(r"^File:|\.(jpe?g|png|tiff?)$", "", m.get("title") or rec[2], flags=re.I),
                     "date": m.get("date", ""),
                     "description_orig": norm_space(m.get("description", "")),
-                    "collection": {"name": WIKI_SOURCES.get(srcname, "Wikimedia Commons"), "code": "", "note": "",
+                    "collection": {"name": WIKI_SOURCES.get(srcname, "Wikimedia Commons"), "code": "", "about": "",
                                    "operation": ""},
                     "status": {"code": "missing", "label": "Destroyed or lost (per Wikimedia category)"}
                     if srcname in ("flakturm_kfm", "wm_lost") else {"code": "unknown", "label": "Wartime document"},

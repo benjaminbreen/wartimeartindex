@@ -157,7 +157,7 @@ function statusFlag(st) {
 
 function statusBlock(rec) {
   const st = rec.status;
-  const flags = (rec.flags || []).filter((f) => FLAG_LABELS[f]);
+  const flags = (rec.flags || []).filter((f) => FLAG_LABELS[f] && !(rec.src === 3 && f === "confiscated"));
   if (rec.src === 0 && rec.sale?.annotated) flags.push("annotated");
   if (!st && !flags.length) return "";
   const flagHtml = flags
@@ -264,65 +264,82 @@ function dhmSections(rec) {
   return section("Object", obj) + section("Provenance", provHtml + orig);
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "1939-08-20" -> "20 Aug 1939"; "1943-08-00" -> "Aug 1943"; "1943-00-00" -> "1943". Anything else as written. */
+function cardDate(d) {
+  const m = String(d || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return d || "";
+  const [, y, mo, da] = m;
+  if (mo === "00") return y;
+  if (da === "00") return `${MONTHS[+mo - 1]} ${y}`;
+  return `${+da} ${MONTHS[+mo - 1]} ${y}`;
+}
+
 function errSections(rec) {
-  const obj = dl([
-    ["Artist", rec.artist_en && rec.artist_en !== rec.artist ? `${rec.artist_en} (${rec.artist})` : rec.artist],
-    ["Title", rec.title_orig],
-    ["Size", rec.dims],
-    ...(rec.ids || []).map(([k, v]) => [k, v]),
-  ]);
   const c = rec.collection || {};
-  const seizureRows = [
-    ["Collection", [c.name, c.code ? `(${c.code})` : ""].filter(Boolean).join(" ")],
-    ["Owner", rec.owner || "Not named on the card"],
-    ["Arrived", rec.intake],
-  ];
-  let seizure = dl(seizureRows);
-  if (c.operation) seizure += `<p class="rec-hint">${esc(c.operation)}.</p>`;
-  if (c.note) seizure += `<p class="rec-hint">${esc(c.note)}</p>`;
-
-  let moves = "";
-  if ((rec.places || []).length || (rec.dates || []).length) {
-    moves =
-      dl([
-        ["Places", (rec.places || []).join(" · ")],
-        ["Dates", (rec.dates || []).map((d) => d.replace(/-00/g, "")).join(" · ")],
-      ]) + `<p class="rec-note">The card lists transfer places and dates separately and does not pair them.</p>`;
-  }
-
   const r = rec.restitution || {};
-  const after = dl([
-    ["Restituted to owner", r.restituted ? `${r.restituted}${r.restitution_date ? `, ${r.restitution_date}` : ""}` : ""],
-    ["Returned to France", r.repatriated_fr ? `${r.repatriated_fr}${r.repatriation_date ? `, ${r.repatriation_date}` : ""}` : ""],
-    ["Returned to Belgium", r.repatriated_be],
-    ["Returned to the Netherlands", r.repatriated_nl],
-    ["Marked for destruction", r.slated_destruction],
-  ]);
-  const comments = rec.comments ? `<p class="rec-body">${esc(rec.comments)}</p><p class="rec-note">Comment by the ERR Project.</p>` : "";
 
-  const desc = rec.description_orig
-    ? `<p class="rec-pre" lang="de">${esc(rec.description_orig)}</p>${
-        rec.ai && rec.ai.pass === "record" && rec.ai.translation
-          ? `<details class="rec-details"><summary>English translation (AI)</summary><p class="rec-body">${esc(
-              rec.ai.translation
-            )}</p></details>`
+  // Where it came from: owner, collection, and the ERR project's note on the collection (collapsed:
+  // it is the same text on every record of that collection).
+  const collName = c.name;
+  const from = dl([
+    ["Owner", rec.owner || "Not named on the card"],
+    ["Collection", [collName, c.code ? `(${c.code})` : ""].filter(Boolean).join(" ")],
+  ]);
+  const about = c.about
+    ? `<details class="rec-details"><summary>About this collection (ERR Project)</summary><p class="rec-body">${esc(c.about)}</p></details>`
+    : "";
+  const op = c.operation ? `<p class="rec-hint">${esc(c.operation)}.</p>` : "";
+
+  // Journey: the intake place, then each transfer place with the date the card gives after it.
+  const steps = [];
+  if (rec.intake) steps.push(["Intake place", rec.intake, ""]);
+  for (const m of rec.moves || []) steps.push([cardDate(m.date) || "No date", m.place || "Place not given", ""]);
+  if (r.repatriated_fr) steps.push([cardDate(r.repatriation_date) || "After the war", "Returned to France", ""]);
+  if (r.repatriated_be) steps.push(["After the war", "Returned to Belgium", ""]);
+  if (r.repatriated_nl) steps.push(["After the war", "Returned to the Netherlands", ""]);
+  if (r.restituted && /^yes/i.test(r.restituted)) steps.push([cardDate(r.restitution_date) || "After the war", "Restituted to the owner", ""]);
+  if (r.slated_destruction) steps.push(["", `Marked for destruction: ${r.slated_destruction}`, ""]);
+  const journey = steps.length
+    ? `<ol class="rec-events">${steps
+        .map(([when, what]) => `<li class="ev"><span class="ev-label">${esc(when)}</span><span class="ev-val">${esc(what)}</span></li>`)
+        .join("")}</ol><p class="rec-note">From the ERR card, in the card's order. “Intake place” is the card's own term.</p>`
+    : "";
+  const comments = rec.comments
+    ? `<p class="rec-body">${esc(rec.comments)}</p><p class="rec-note">Comment by the ERR Project.</p>`
+    : "";
+
+  // Card details: identifiers and fields not shown above.
+  const card = dl([
+    ...(rec.ids || []).map(([k, v]) => [k, v]),
+    ["Category on the card", rec.medium],
+    ["Signed", rec.signed],
+  ]);
+  const descExtra = (rec.description_orig || "")
+    .split("\n")
+    .filter((ln) => ln.trim() && !/^\d+(?:[.,]\d+)?\s*x\s*\d/.test(ln.trim()) && !/^sign[ée]\.?$/i.test(ln.trim()));
+  const desc = descExtra.length
+    ? `<details class="rec-details"><summary>Card description as transcribed</summary><p class="rec-pre">${esc(
+        rec.description_orig
+      )}</p>${
+        rec.ai && rec.ai.translation
+          ? `<p class="rec-body">${esc(rec.ai.translation)}</p><p class="rec-note">English translation by AI.</p>`
           : ""
-      }<p class="rec-note">Transcribed from the wartime ERR inventory card.</p>`
+      }</details>`
     : "";
 
   const sources = (rec.sources || []).length
-    ? `<ul class="rec-list">${rec.sources.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>`
+    ? `<p class="rec-note">Archival sources: ${esc(rec.sources.join("; "))}</p>`
     : "";
-
   const photos = (rec.images || []).length
-    ? `<ul class="rec-photo-links">${rec.images
+    ? `<details class="rec-details"><summary>Card scans and photographs (${rec.images.length})</summary><ul class="rec-photo-links">${rec.images
         .map((im, i) => {
           const kind = /koblenz/.test(im.url) ? "scan (B 323)" : /nara/.test(im.url) ? "card or negative scan" : "image";
           return `<li><a href="${esc(im.url)}" target="_blank" rel="noopener">${esc(im.source || "Image")} ${esc(kind)} ${
             i + 1
           } ↗</a></li>`;
         })
-        .join("")}</ul><p class="rec-note">Opens the scan on the ERR Project site. NARA scans are usually the wartime inventory card; Bundesarchiv scans (B 323) include file slips, photo backs and photographs of the object.</p>`
+        .join("")}</ul><p class="rec-note">Opens the scan on the ERR Project site. NARA scans are usually the wartime inventory card; Bundesarchiv scans (B 323) include file slips, photo backs and photographs of the object.</p></details>`
     : "";
 
   const missingCard =
@@ -332,13 +349,9 @@ function errSections(rec) {
 
   return (
     missingCard +
-    section("Object", obj) +
-    section("Seizure", seizure) +
-    section("Recorded movements", moves) +
-    section("After the war", after + comments) +
-    section("Card description (German)", desc) +
-    section("Archival sources", sources) +
-    section("Card scans and photographs", photos)
+    section("Seized from", from + about + op) +
+    section("Journey", journey + comments) +
+    section("Card", card + desc + sources + photos)
   );
 }
 
