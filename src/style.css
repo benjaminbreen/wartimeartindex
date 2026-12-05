@@ -1969,8 +1969,36 @@ a.nav-link {
   vector-effect: non-scaling-stroke;
   transition: stroke-width 150ms ease;
 }
-.jmap-arc {
+.jmap-leg.gap .jmap-arc,
+.jmap-leg.ret .jmap-arc {
   stroke-dasharray: 5 4;
+}
+.jmap svg {
+  --jmap-ret: #b07d1f;
+}
+.jmap svg.st-restituted {
+  --jmap-ret: var(--focus);
+}
+.jmap-leg.ret .jmap-arc,
+.jmap-leg.ret .jmap-chev {
+  stroke: var(--jmap-ret);
+}
+.jmap-node.ret .jmap-dot {
+  fill: var(--jmap-ret);
+  stroke: var(--jmap-ret);
+}
+.jmap-leader {
+  stroke: var(--muted);
+  fill: none;
+}
+.jmap figcaption {
+  padding: 6px 10px 7px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.jmap-node:focus-visible .jmap-halo {
+  opacity: 1;
 }
 .jmap-leg {
   transition: opacity 150ms ease;
@@ -1987,7 +2015,7 @@ a.nav-link {
   stroke-width: 2.2;
 }
 .jmap-node {
-  cursor: default;
+  cursor: pointer;
   outline: none;
 }
 .jmap-halo {
@@ -2051,7 +2079,11 @@ a.nav-link {
   color: var(--accent);
 }
 .rec-journey .ev.ev-placed {
-  cursor: default;
+  cursor: pointer;
+}
+.rec-journey .ev.ev-placed:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 .rec-journey .ev.ev-unplaced .ev-stop {
   opacity: 0.45;

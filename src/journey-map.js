@@ -1,10 +1,20 @@
 /* Journey map for ERR records: a stipple map of the towns named on the card, linked to the Journey
-   list. Hovering a step in the list lights its town; hovering a town lights its steps. */
+   list. Hovering or focusing a step in the list lights its town; hovering a town lights its steps.
+   A tap or click (or Enter) pins the highlight until the same step or town is chosen again.
+
+   Solid legs join consecutive steps on the card. A dashed leg crosses a step with no town, so the
+   card does not say the work went straight there. The post-war return to France, Belgium or the
+   Netherlands is a dashed last leg to the country, in the colour of the record's status. */
 
 import { dataUrl } from "./data.js";
-import { errPlaceSteps } from "./records.js";
+import { errPlaceSteps, errReturnSteps } from "./records.js";
 
 const NS = "http://www.w3.org/2000/svg";
+// Below this width the record page stacks its columns, so the map moves next to the Journey list.
+const NARROW = "(max-width: 860px)";
+// Country label on the map that a return leg ends at.
+const RETURN_LABEL = { France: "FRANCE", Belgium: "BELGIUM", "the Netherlands": "NETHERLANDS" };
+
 let mapPromise = null;
 
 function loadMap(base) {
@@ -48,17 +58,19 @@ function stippleDots(mask, vx, vy, vw, vh, step) {
   return parts.join("");
 }
 
-/** Group the record's place steps by town; towns closer than `near` map units share one marker. */
+/** Group the record's place steps by town; towns closer than `near` map units share one marker.
+ *  Post-war returns follow as their own markers (ret: true) at the country's label, if any town is placed. */
 function stopsByTown(rec, map, near) {
   const towns = [];
-  errPlaceSteps(rec).forEach((p, i) => {
+  const places = errPlaceSteps(rec);
+  places.forEach((p, i) => {
     const hit = p.place && map.places[p.place];
     if (!hit) return;
     const [id, unsure] = hit;
     const [x, y, name] = map.nodes[id];
     let t = towns.find((t) => t.ids.includes(id)) || towns.find((t) => Math.hypot(t.x - x, t.y - y) < near);
     if (!t) {
-      t = { x, y, ids: [], names: [], stops: [], unsure: true };
+      t = { x, y, ids: [], names: [], stops: [], unsure: true, ret: false };
       towns.push(t);
     }
     if (!t.ids.includes(id)) {
@@ -68,7 +80,50 @@ function stopsByTown(rec, map, near) {
     t.stops.push(i + 1);
     t.unsure = t.unsure && Boolean(unsure);
   });
+  if (!towns.length) return towns;
+  errReturnSteps(rec).forEach((r, k) => {
+    const lab = map.labels.find(([text]) => text === RETURN_LABEL[r.country]);
+    if (!lab) return;
+    const name = r.country.replace(/^the /, "").replace(/^./, (c) => c.toUpperCase());
+    towns.push({ x: lab[1], y: lab[2], ids: [], names: [name], stops: [places.length + k + 1], unsure: false, ret: true, country: lab[0] });
+  });
   return towns;
+}
+
+const overlaps = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+
+/** Choose a label position for each town: right or left of the dot, then nudged up or down, taking the
+ *  first that misses the labels already placed, the other dots and the frame edge. */
+function placeLabels(towns, { vx, vy, vw, vh, u }) {
+  const dots = towns.map((t) => [t.x - 6 * u, t.y - 6 * u, 12 * u, 12 * u]);
+  const placed = [];
+  return towns.map((t, ti) => {
+    const name = t.names.join(" / ") + (t.unsure ? "?" : "");
+    const nums = t.stops.join(" · ");
+    const w = (Math.max(name.length * 7.2, nums.length * 6) + 4) * u;
+    const h = 26 * u;
+    const pref = t.x < vx + vw * 0.62 ? 1 : -1;
+    const box = (side, dy) => [side > 0 ? t.x + 9 * u : t.x - 9 * u - w, t.y + dy - 11 * u, w, h];
+    const fits = (b) =>
+      b[0] >= vx + 2 * u &&
+      b[0] + b[2] <= vx + vw - 2 * u &&
+      b[1] >= vy + 2 * u &&
+      b[1] + b[3] <= vy + vh - 2 * u &&
+      !placed.some((p) => overlaps(b, p)) &&
+      !dots.some((d, di) => di !== ti && overlaps(b, d));
+    let pick = { side: pref, dy: 0 };
+    search: for (const dy of [0, -15, 15, -28, 28]) {
+      for (const side of [pref, -pref]) {
+        if (fits(box(side, dy * u))) {
+          pick = { side, dy: dy * u };
+          break search;
+        }
+      }
+    }
+    const b = box(pick.side, pick.dy);
+    placed.push(b);
+    return { ...pick, box: b, name, nums };
+  });
 }
 
 /**
@@ -77,11 +132,13 @@ function stopsByTown(rec, map, near) {
  */
 export async function mountJourneyMap(rec, host, rail, base) {
   host.querySelector(".jmap")?.remove();
+  rail.querySelector(".jmap")?.remove();
   host.dataset.jmapFor = rec ? String(rec.idx) : "";
   if (!rec || rec.src !== 3) return () => {};
   const map = await loadMap(base);
   if (!map || host.dataset.jmapFor !== String(rec.idx)) return () => {};
   host.querySelector(".jmap")?.remove();
+  rail.querySelector(".jmap")?.remove();
 
   // Frame the towns on this record in a landscape box, with room for the town names at the sides.
   const pre = stopsByTown(rec, map, 0);
@@ -99,12 +156,85 @@ export async function mountJourneyMap(rec, host, rail, base) {
   const vy = Math.max(0, Math.min(map.h - vh, cy - vh / 2));
   const fig = document.createElement("figure");
   fig.className = "jmap";
-  const svg = el("svg", { viewBox: `${vx.toFixed(1)} ${vy.toFixed(1)} ${vw.toFixed(1)} ${vh.toFixed(1)}`, role: "img" });
+  const svg = el("svg", {
+    viewBox: `${vx.toFixed(1)} ${vy.toFixed(1)} ${vw.toFixed(1)} ${vh.toFixed(1)}`,
+    role: "img",
+    class: `st-${rec.status?.code || "none"}`,
+  });
   fig.appendChild(svg);
-  host.appendChild(fig);
+  const cap = document.createElement("figcaption");
+  const borders = `Borders of ${map.border_date === "1939-01-01" ? "1 January 1939" : map.border_date}.`;
+  fig.appendChild(cap);
+
+  // On narrow screens the map sits just above the Journey list, so the two can be read together.
+  const mq = typeof matchMedia === "function" ? matchMedia(NARROW) : null;
+  const place = () => {
+    const list = rail.querySelector(".rec-journey");
+    if (mq?.matches && list) list.before(fig);
+    else host.appendChild(fig);
+  };
+  place();
+  const onMq = () => {
+    if (!fig.isConnected) return mq.removeEventListener("change", onMq);
+    place();
+  };
+  mq?.addEventListener("change", onMq);
+
+  // Linking. `pin` holds a highlight chosen by click, tap or Enter; hover shows over it and falls back to it.
+  const rows = [...rail.querySelectorAll(".rec-journey li[data-stop]")];
+  let st = { towns: [], order: [], nodes: [], legs: [] };
+  let pin = null;
+  const clearMarks = () => {
+    svg.classList.remove("is-focus");
+    st.nodes.forEach((n) => n.classList.remove("on"));
+    st.legs.forEach((l) => l.g.classList.remove("on"));
+    rows.forEach((r) => r.classList.remove("ev-on"));
+  };
+  const show = (stops, ti) => {
+    clearMarks();
+    svg.classList.add("is-focus");
+    if (ti !== undefined) st.nodes[ti]?.classList.add("on");
+    for (const l of st.legs) l.g.classList.toggle("on", stops.includes(l.from) || stops.includes(l.to));
+    for (const r of rows) if (stops.includes(+r.dataset.stop)) r.classList.add("ev-on");
+  };
+  const release = () => (pin ? show(pin.stops, pin.ti) : clearMarks());
+  const toggle = (key, stops, ti) => {
+    pin = pin && pin.key === key ? null : { key, stops, ti };
+    if (pin) show(stops, ti);
+    else clearMarks();
+  };
+  const rowTarget = (r) => {
+    const s = +r.dataset.stop;
+    return st.order[s] === undefined ? null : [[s], st.order[s]];
+  };
+  const rowHandlers = rows.map((r) => {
+    const on = () => {
+      const t = rowTarget(r);
+      if (t) show(...t);
+    };
+    const click = () => {
+      const t = rowTarget(r);
+      if (t) toggle(`row${r.dataset.stop}`, ...t);
+    };
+    const key = (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        click();
+      }
+    };
+    const h = { mouseenter: on, focus: on, mouseleave: release, blur: release, click, keydown: key };
+    for (const [ev, fn] of Object.entries(h)) r.addEventListener(ev, fn);
+    return [r, h];
+  });
+  // A click on the map away from any town lets go of the pinned highlight.
+  svg.addEventListener("click", (e) => {
+    if (!e.target.closest(".jmap-node") && pin) {
+      pin = null;
+      clearMarks();
+    }
+  });
 
   // Drawn at the width the map is shown at, so dots and type keep their size on screen; redrawn on resize.
-  let st = { towns: [], order: [], nodes: [], legs: [] };
   let drawnAt = 0;
   const draw = () => {
     const shown = svg.getBoundingClientRect().width || 440;
@@ -120,65 +250,57 @@ export async function mountJourneyMap(rec, host, rail, base) {
       r.classList.toggle("ev-placed", placed);
       r.classList.toggle("ev-unplaced", !placed);
       r.title = placed ? "" : "No town named, so not on the map";
+      if (placed) r.tabIndex = 0;
+      else r.removeAttribute("tabindex");
     });
     st.nodes.forEach((n, ti) => {
-      const show = () => light(st.towns[ti].stops, ti);
-      n.addEventListener("mouseenter", show);
-      n.addEventListener("focus", show);
-      n.addEventListener("mouseleave", clear);
-      n.addEventListener("blur", clear);
+      const stops = st.towns[ti].stops;
+      const on = () => show(stops, ti);
+      n.addEventListener("mouseenter", on);
+      n.addEventListener("focus", on);
+      n.addEventListener("mouseleave", release);
+      n.addEventListener("blur", release);
+      n.addEventListener("click", () => toggle(`town${ti}`, stops, ti));
+      n.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          toggle(`town${ti}`, stops, ti);
+        }
+      });
     });
+    const gap = st.legs.some((l) => l.g.classList.contains("gap"));
+    const ret = st.legs.some((l) => l.g.classList.contains("ret"));
+    const why = [gap && "a step with no town on the card", ret && "the return after the war"].filter(Boolean).join(", or ");
+    cap.textContent = why ? `${borders} Dashed lines: ${why}.` : borders;
+    pin = null;
   };
-
-  // Linking.
-  const rows = [...rail.querySelectorAll(".rec-journey li[data-stop]")];
-  const light = (stops, ti) => {
-    svg.classList.add("is-focus");
-    if (ti !== undefined) st.nodes[ti].classList.add("on");
-    for (const l of st.legs) l.g.classList.toggle("on", stops.includes(l.from) || stops.includes(l.to));
-    for (const r of rows) if (stops.includes(+r.dataset.stop)) r.classList.add("ev-on");
-  };
-  function clear() {
-    svg.classList.remove("is-focus");
-    st.nodes.forEach((n) => n.classList.remove("on"));
-    st.legs.forEach((l) => l.g.classList.remove("on"));
-    rows.forEach((r) => r.classList.remove("ev-on"));
-  }
-  const enter = (e) => {
-    const s = +e.currentTarget.dataset.stop;
-    if (st.order[s] !== undefined) light([s], st.order[s]);
-  };
-  rows.forEach((r) => {
-    r.addEventListener("mouseenter", enter);
-    r.addEventListener("mouseleave", clear);
-  });
 
   draw();
   const ro = typeof ResizeObserver === "function" ? new ResizeObserver(draw) : null;
   ro?.observe(fig);
   return () => {
     ro?.disconnect();
-    rows.forEach((r) => {
-      r.removeEventListener("mouseenter", enter);
-      r.removeEventListener("mouseleave", clear);
-    });
+    mq?.removeEventListener("change", onMq);
+    for (const [r, h] of rowHandlers) for (const [ev, fn] of Object.entries(h)) r.removeEventListener(ev, fn);
     fig.remove();
   };
 }
 
 /** Draw land, borders, labels, legs and towns into svg. Returns the towns and their elements. */
-function drawMap(svg, map, rec, { vx, vy, vw, vh, u }) {
+function drawMap(svg, map, rec, frame) {
+  const { vx, vy, vw, vh, u } = frame;
   svg.replaceChildren();
   const towns = stopsByTown(rec, map, 9 * u);
   const order = []; // town index for each placed step
   towns.forEach((t, ti) => t.stops.forEach((s) => (order[s] = ti)));
   const seq = order.map((ti, s) => ({ s, ti })).filter((o) => o.ti !== undefined);
+  const labels = placeLabels(towns, frame);
 
   el("path", { d: stippleDots(map.mask, vx, vy, vw, vh, 4 * u), class: "jmap-land", "stroke-width": (1.5 * u).toFixed(2) }, svg);
   if (map.coast) el("path", { d: map.coast, class: "jmap-coast" }, svg);
   if (map.borders) el("path", { d: map.borders, class: "jmap-border" }, svg);
   const countryLayer = el("g", {}, svg);
-  // Legs between consecutive placed steps. A step with no town is skipped over.
+  // Legs between consecutive placed steps. A leg that skips a step with no town is dashed.
   const legs = [];
   const legLayer = el("g", { class: "jmap-legs" }, svg);
   for (let i = 1; i < seq.length; i++) {
@@ -192,7 +314,8 @@ function drawMap(svg, map, rec, { vx, vy, vw, vh, u }) {
     // Bend to the left of travel, so a return trip draws a separate arc.
     const qx = (a.x + b.x) / 2 + (dy / len) * bend;
     const qy = (a.y + b.y) / 2 - (dx / len) * bend;
-    const g = el("g", { class: "jmap-leg" }, legLayer);
+    const kind = b.ret ? " ret" : seq[i].s - seq[i - 1].s > 1 ? " gap" : "";
+    const g = el("g", { class: `jmap-leg${kind}` }, legLayer);
     el("path", { d: `M${a.x} ${a.y}Q${qx} ${qy} ${b.x} ${b.y}`, class: "jmap-arc" }, g);
     // Direction chevron at the curve's midpoint.
     const mx = 0.25 * a.x + 0.5 * qx + 0.25 * b.x;
@@ -203,34 +326,35 @@ function drawMap(svg, map, rec, { vx, vy, vw, vh, u }) {
     legs.push({ g, from: seq[i - 1].s, to: seq[i].s });
   }
 
-  // Towns.
+  // Towns, and the return markers.
   const nodeLayer = el("g", { class: "jmap-nodes" }, svg);
   const nodes = towns.map((t, ti) => {
-    const g = el("g", { class: `jmap-node${t.unsure ? " unsure" : ""}`, tabindex: "0", "data-town": ti }, nodeLayer);
+    const L = labels[ti];
+    const cls = `jmap-node${t.unsure ? " unsure" : ""}${t.ret ? " ret" : ""}`;
+    const g = el("g", { class: cls, tabindex: "0", "data-town": ti }, nodeLayer);
     el("circle", { cx: t.x, cy: t.y, r: 13 * u, class: "jmap-halo" }, g);
     el("circle", { cx: t.x, cy: t.y, r: 4.5 * u, class: "jmap-dot", "stroke-width": 1.3 * u }, g);
-    const right = t.x < vx + vw * 0.62;
-    const lx = t.x + (right ? 10 : -10) * u;
-    const anchor = right ? "start" : "end";
-    const name = el("text", { x: lx, y: t.y + 1 * u, class: "jmap-name", "text-anchor": anchor, "font-size": (14 * u).toFixed(2), "stroke-width": (3.5 * u).toFixed(2) }, g);
-    name.textContent = t.names.join(" / ") + (t.unsure ? "?" : "");
-    const nums = el("text", { x: lx, y: t.y + 12 * u, class: "jmap-nums", "text-anchor": anchor, "font-size": (9.5 * u).toFixed(2), "stroke-width": (3 * u).toFixed(2) }, g);
-    nums.textContent = t.stops.join(" · ");
+    const lx = t.x + L.side * 10 * u;
+    const anchor = L.side > 0 ? "start" : "end";
+    if (L.dy) el("path", { d: `M${t.x + L.side * 4 * u} ${t.y}L${lx - L.side * 2 * u} ${t.y + L.dy - 3 * u}`, class: "jmap-leader", "stroke-width": 0.8 * u }, g);
+    const name = el("text", { x: lx, y: t.y + L.dy + 1 * u, class: "jmap-name", "text-anchor": anchor, "font-size": (14 * u).toFixed(2), "stroke-width": (3.5 * u).toFixed(2) }, g);
+    name.textContent = L.name;
+    const nums = el("text", { x: lx, y: t.y + L.dy + 12 * u, class: "jmap-nums", "text-anchor": anchor, "font-size": (9.5 * u).toFixed(2), "stroke-width": (3 * u).toFixed(2) }, g);
+    nums.textContent = L.nums;
     const title = el("title", {}, g);
-    title.textContent = `${t.names.join(" / ")}: step ${t.stops.join(", ")}`;
+    title.textContent = t.ret
+      ? `Returned to ${t.names[0]} after the war: step ${t.stops.join(", ")}`
+      : `${t.names.join(" / ")}: step ${t.stops.join(", ")}`;
     return g;
   });
-  // Country names, skipping any that would cross a town marker or its name.
-  const boxes = towns.map((t) => {
-    const w = (Math.max(t.names.join(" / ").length * 7.2, t.stops.join(" · ").length * 6) + 14) * u;
-    const right = t.x < vx + vw * 0.62;
-    return [right ? t.x - 8 * u : t.x - w, t.y - 14 * u, w + 8 * u, 32 * u];
-  });
+  // Country names, skipping any that would cross a town label or marker, and the country a return ends in.
+  const skip = new Set(towns.filter((t) => t.ret).map((t) => t.country));
+  const boxes = labels.map((L) => L.box).concat(towns.map((t) => [t.x - 8 * u, t.y - 8 * u, 16 * u, 16 * u]));
   for (const [text, x, y] of map.labels) {
+    if (skip.has(text)) continue;
     const half = text.length * 4.2 * u;
     if (x - half < vx + 4 * u || x + half > vx + vw - 4 * u || y < vy + 10 * u || y > vy + vh - 6 * u) continue;
-    const hit = boxes.some(([bx, by, bw, bh]) => x + half > bx && x - half < bx + bw && y > by && y - 8 * u < by + bh);
-    if (hit) continue;
+    if (boxes.some((b) => overlaps([x - half, y - 8 * u, 2 * half, 10 * u], b))) continue;
     const t = el("text", { x, y, class: "jmap-country", "font-size": (8 * u).toFixed(2), "letter-spacing": (2 * u).toFixed(2), "stroke-width": (3 * u).toFixed(2) }, countryLayer);
     t.textContent = text;
   }

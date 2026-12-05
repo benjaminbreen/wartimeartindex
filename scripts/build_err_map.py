@@ -61,6 +61,8 @@ NODES = {
     "munich": ("Munich", 48.145, 11.567),
     "seisenegg": ("Seisenegg", 48.120, 14.860),
     "altaussee": ("Altaussee", 47.638, 13.762),
+    # Château de Villette, owned by the Stern banking family from 1900.
+    "pont_sainte_maxence": ("Pont-Sainte-Maxence", 49.302, 2.605),
     "berchtesgaden": ("Berchtesgaden", 47.631, 13.002),
     "neuwied": ("Neuwied", 50.430, 7.470),
     "nuremberg": ("Nuremberg", 49.452, 11.077),
@@ -107,7 +109,10 @@ RULES: list[tuple[str, str]] = [
     (r"buxheim", "buxheim"),
     (r"fu\w*rerbau|munich|munchen|central collecting point|\bccp\b", "munich"),
     (r"seiss?enegg", "seisenegg"),
-    (r"aussee", "altaussee"),
+    # "Lager Peter" was the ERR's code name for its repository in the Altaussee salt mine.
+    (r"\b(?:alt|bad )?aussee\b|lager peter", "altaussee"),
+    # Not Paris's La Villette: the cards add "(Oise)".
+    (r"villette \(oise\)", "pont_sainte_maxence"),
     (r"berchtesgaden", "berchtesgaden"),
     (r"neuwied", "neuwied"),
     (r"nurnberg|nuremberg", "nuremberg"),
@@ -145,7 +150,7 @@ RULES: list[tuple[str, str]] = [
     (r"florence", "florence"),
     # Paris last: the city itself, its inner suburbs, and the Paris depots and offices named without a town.
     (r"paris|neuilly|boulogne|pantin|jeu de paume|louvre|dienststelle westen|german embassy|m-aktion"
-     r"|banque de france|chase|hotel commodore|gare de l.est|bedel|maison chenue|avenue d.iena"
+     r"|banque de france|\bchase\b|hotel commodore|gare de l.est|bedel|maison chenue|avenue d.?iena"
      r"|galerie kramer|rue de la faisanderie|avenue de friedland|rue de la terrasse", "paris"),
 ]
 RULES_RE = [(re.compile(p), n) for p, n in RULES]

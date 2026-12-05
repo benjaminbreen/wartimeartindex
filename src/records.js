@@ -289,6 +289,17 @@ export function errPlaceSteps(rec) {
   return out;
 }
 
+/** Post-war returns to a country, in the order the Journey list shows them. The journey map draws
+ *  these as a last dashed leg; their step numbers follow the place steps. */
+export function errReturnSteps(rec) {
+  const r = rec.restitution || {};
+  const out = [];
+  if (r.repatriated_fr) out.push({ country: "France", date: r.repatriation_date || "" });
+  if (r.repatriated_be) out.push({ country: "Belgium", date: "" });
+  if (r.repatriated_nl) out.push({ country: "the Netherlands", date: "" });
+  return out;
+}
+
 function errSections(rec, ai = "") {
   const c = rec.collection || {};
   const r = rec.restitution || {};
@@ -313,10 +324,10 @@ function errSections(rec, ai = "") {
     tag: p.intake ? "intake" : "",
     stop: p.place ? i + 1 : 0,
   }));
-  const after = (when, what, country = "") => steps.push({ when, what, tag: "", stop: 0, country });
-  if (r.repatriated_fr) after(cardDate(r.repatriation_date) || "After the war", "Returned to France", "France");
-  if (r.repatriated_be) after("After the war", "Returned to Belgium", "Belgium");
-  if (r.repatriated_nl) after("After the war", "Returned to the Netherlands", "the Netherlands");
+  const after = (when, what, country = "", stop = 0) => steps.push({ when, what, tag: "", stop, country });
+  errReturnSteps(rec).forEach((ret, k) =>
+    after(cardDate(ret.date) || "After the war", `Returned to ${ret.country}`, ret.country, errPlaceSteps(rec).length + k + 1)
+  );
   if (r.restituted && /^yes/i.test(r.restituted)) after(cardDate(r.restitution_date) || "After the war", "Restituted to the owner");
   if (r.slated_destruction) after("", `Marked for destruction: ${r.slated_destruction}`);
   const journey = steps.length
