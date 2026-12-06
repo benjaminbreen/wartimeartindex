@@ -46,6 +46,15 @@
       ]
     },
     {
+      "source": "/name.html",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
+    },
+    {
       "source": "/record.html",
       "headers": [
         {
@@ -63,6 +72,14 @@
     {
       "source": "/matches",
       "destination": "/matches.html"
+    },
+    {
+      "source": "/names",
+      "destination": "/names.html"
+    },
+    {
+      "source": "/names/:id",
+      "destination": "/api/name?id=:id"
     },
     {
       "source": "/r/:idx/image.webp",

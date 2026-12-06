@@ -5,6 +5,7 @@ import { loadRecord, recordCitation } from "./records.js";
 import { DATA_BASE } from "./data.js";
 import { mountJourneyMap } from "./journey-map.js";
 import { loadMatches, renderMatchSection, fillMatchThumbs } from "./matches.js";
+import { loadNameLinks, insertNameLinks } from "./names.js";
 import { ThumbnailStore } from "./thumbs.js";
 
 const article = document.querySelector(".record-layout");
@@ -78,6 +79,11 @@ if (figure && main && main.querySelector(".rec-journey") && Number.isFinite(idx)
   loadRecord(DATA_BASE, idx)
     .then((rec) => mountJourneyMap(rec, figure, main, DATA_BASE))
     .catch(() => {});
+}
+
+// "Names in this record": links to the pages for the collectors, dealers and auction houses it names.
+if (main && Number.isFinite(idx)) {
+  loadNameLinks(DATA_BASE).then((d) => insertNameLinks(main, idx, d));
 }
 
 // "Possibly the same object": photographs in other sources that look like this one.

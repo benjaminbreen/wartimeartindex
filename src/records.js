@@ -499,6 +499,19 @@ export function recordCitation(rec, pageUrl) {
   return `${core} (accessed ${today}; found with The Wartime Art Index${pageUrl ? `, ${pageUrl}` : ""}).`;
 }
 
+export const CONTACT = "bebreen@ucsc.edu";
+const SITE = "https://www.wartimeartindex.app";
+
+/** A mailto link for reporting an error, with the record number and link filled in. */
+function reportLink(rec) {
+  if (rec.idx === undefined || rec.idx === null) return "";
+  const subject = `Wartime Art Index: error in record ${rec.idx}`;
+  const body = `Record ${rec.idx}: ${SITE}/r/${rec.idx}\n\nWhat is wrong, and what it should say (with a source if you have one):\n\n`;
+  return `<a class="btn-subtle rec-report" href="mailto:${CONTACT}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(
+    body
+  )}">Report an error</a>`;
+}
+
 /** Full HTML for the record rail. */
 export function renderRecord(rec) {
   if (!rec) return `<p class="rec-note">Record not available.</p>`;
@@ -518,6 +531,7 @@ export function renderRecord(rec) {
     <div class="rec-actions">
       <button type="button" class="btn-subtle" data-action="copy-citation">Copy citation</button>
       <button type="button" class="btn-subtle" data-action="copy-link">Copy link to this record</button>
+      ${reportLink(rec)}
       <span class="rec-copied" aria-live="polite"></span>
     </div>
   </div>`;

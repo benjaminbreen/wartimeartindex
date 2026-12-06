@@ -2,6 +2,7 @@
  * Vite plugin for the parts of the site that are not single pages:
  *  - adds the shared <head> tags (theme script, favicon, font preloads, link-preview tags)
  *    wherever a page has <!--head:common-->
+ *  - serves /names/<id> with server/name-page.js, as api/name.js does in production
  *  - serves /r/<idx> and /r/<idx>/image.webp in development with the same renderer that the
  *    Vercel functions use in production (server/record-page.js)
  *  - writes sitemap.xml and robots.txt into the build
@@ -11,6 +12,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseThumbEntry, recordThumb, renderRecordPage, sitemapXml, thumbShardName } from "./record-page.js";
+import { renderNamePage } from "./name-page.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DATA = join(ROOT, "public", "data");
@@ -111,6 +113,31 @@ function recordMiddleware(getTemplate) {
   };
 }
 
+function nameMiddleware(getTemplate) {
+  return async (req, res, next) => {
+    const m = (req.url || "").split("?")[0].match(/^\/names\/([^/]+)\/?$/);
+    if (!m) return next();
+    try {
+      const { status, html } = await renderNamePage(decodeURIComponent(m[1]), {
+        getTemplate,
+        getName: async (id) => {
+          try {
+            return JSON.parse(readFileSync(join(DATA, "names", `${id}.json`), "utf8"));
+          } catch {
+            return null;
+          }
+        },
+        siteUrl: `http://${req.headers.host}`,
+      });
+      res.statusCode = status;
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.end(html);
+    } catch (e) {
+      next(e);
+    }
+  };
+}
+
 export function recordPagesPlugin() {
   const siteUrl = siteUrlFromEnv();
   let outDir = "dist";
@@ -126,15 +153,17 @@ export function recordPagesPlugin() {
     configureServer(server) {
       // Clean addresses for the standalone pages, as vercel.json rewrites them in production.
       server.middlewares.use((req, _res, next) => {
-        const m = (req.url || "").match(/^\/(about|matches)\/?(\?.*)?$/);
+        const m = (req.url || "").match(/^\/(about|matches|names)\/?(\?.*)?$/);
         if (m) req.url = `/${m[1]}.html${m[2] || ""}`;
         next();
       });
       const template = () => server.transformIndexHtml("/r/", readFileSync(join(ROOT, "record.html"), "utf8"));
       server.middlewares.use(recordMiddleware(template));
+      server.middlewares.use(nameMiddleware(() => server.transformIndexHtml("/names/", readFileSync(join(ROOT, "name.html"), "utf8"))));
     },
     configurePreviewServer(server) {
       server.middlewares.use(recordMiddleware(async () => readFileSync(join(outDir, "record.html"), "utf8")));
+      server.middlewares.use(nameMiddleware(async () => readFileSync(join(outDir, "name.html"), "utf8")));
     },
     closeBundle() {
       if (!siteUrl) {
@@ -143,7 +172,13 @@ export function recordPagesPlugin() {
         return;
       }
       const count = JSON.parse(readFileSync(join(DATA, "manifest.json"), "utf8")).count;
-      writeFileSync(join(outDir, "sitemap.xml"), sitemapXml(siteUrl, count));
+      let nameIds = [];
+      try {
+        nameIds = JSON.parse(readFileSync(join(DATA, "names", "index.json"), "utf8")).names.map((n) => n[0]);
+      } catch {
+        /* no names built */
+      }
+      writeFileSync(join(outDir, "sitemap.xml"), sitemapXml(siteUrl, count, nameIds));
       writeFileSync(join(outDir, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${siteUrl}/sitemap.xml\n`);
     },
   };

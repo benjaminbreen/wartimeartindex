@@ -3,6 +3,7 @@ import { loadRecord, renderRecord, recordTitle, recordEyebrow, recordCitation, r
 import { DATA_BASE, dataUrl } from "./data.js";
 import { mountJourneyMap } from "./journey-map.js";
 import { loadMatches, renderMatchSection, fillMatchThumbs } from "./matches.js";
+import { loadNameLinks, insertNameLinks } from "./names.js";
 const MOSAIC_DISPLAY_COUNT = 216;
 const DECORATIVE_TYPE_NAMES = new Set([
   "ceramics_porcelain",
@@ -593,6 +594,14 @@ function addMatches(idx, container) {
   });
 }
 
+/** Add "Names in this record" to a record in the dialog. */
+function addNameLinks(idx, container) {
+  loadNameLinks(DATA_BASE).then((d) => {
+    if (activeRecord?.idx !== idx) return;
+    insertNameLinks(container, idx, d);
+  });
+}
+
 /** Load the full record for idx and render it into container; sets the dialog heading. */
 async function fillRecord(idx, container, score = null) {
   container.innerHTML = `<p class="rec-note">Loading the archival record…</p>`;
@@ -604,6 +613,7 @@ async function fillRecord(idx, container, score = null) {
     container.innerHTML = renderRecord(rec);
     wireRecordActions(container);
     addMatches(rec.idx, container);
+    addNameLinks(rec.idx, container);
     const media = container === inspectRail ? inspectSplitView.querySelector(".inspect-media") : null;
     if (media) mountJourneyMap(rec, media, container, DATA_BASE);
     pageLink.href = recordPagePath(idx);

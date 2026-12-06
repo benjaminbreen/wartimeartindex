@@ -454,3 +454,120 @@ function drawMap(svg, map, rec, frame) {
   }
   return { towns, order, nodes, legs };
 }
+
+/**
+ * A map for a name's page: the towns on the journeys of all the works that name one person or collection,
+ * with dot size and line width scaled by the number of records. flows = {records, towns: [[node, n]],
+ * legs: [[from, to, n]]}, from scripts/build_names.py. Draws into host; does nothing with fewer than two towns.
+ */
+export async function mountFlowMap(host, flows, base, { maxTowns = 14, maxLegs = 24 } = {}) {
+  if (!flows || flows.towns.length < 2) return;
+  const map = await loadMap(base);
+  if (!map) return;
+  const shownTowns = flows.towns.filter(([id]) => map.nodes[id]).slice(0, maxTowns);
+  if (shownTowns.length < 2) return;
+  const keep = new Set(shownTowns.map(([id]) => id));
+  const legsIn = flows.legs.filter(([a, b]) => keep.has(a) && keep.has(b)).slice(0, maxLegs);
+  const pts = shownTowns.map(([id, n]) => {
+    const [x, y, name] = map.nodes[id];
+    return { id, x, y, n, names: [name], stops: [`${n.toLocaleString()} ${n === 1 ? "record" : "records"}`], unsure: false };
+  });
+
+  const xs = pts.map((t) => t.x);
+  const ys = pts.map((t) => t.y);
+  const ASPECT = 0.62;
+  let vw = Math.max(320, Math.max(...xs) - Math.min(...xs) + 230);
+  vw = Math.max(vw, (Math.max(...ys) - Math.min(...ys) + 120) / ASPECT);
+  vw = Math.min(vw, map.w, map.h / ASPECT);
+  const vh = vw * ASPECT;
+  const cx = (Math.max(...xs) + Math.min(...xs)) / 2;
+  const cy = (Math.max(...ys) + Math.min(...ys)) / 2;
+  const vx = Math.max(0, Math.min(map.w - vw, cx - vw / 2));
+  const vy = Math.max(0, Math.min(map.h - vh, cy - vh / 2));
+
+  host.querySelector(".jmap")?.remove();
+  const fig = document.createElement("figure");
+  fig.className = "jmap jmap-flows";
+  const svg = el("svg", { viewBox: `${vx.toFixed(1)} ${vy.toFixed(1)} ${vw.toFixed(1)} ${vh.toFixed(1)}`, role: "img" });
+  svg.setAttribute(
+    "aria-label",
+    `Map of towns on these works' journeys, with borders of January 1939: ${pts.map((t) => `${t.names[0]} (${t.n})`).join(", ")}`
+  );
+  fig.appendChild(svg);
+  const cap = document.createElement("figcaption");
+  const left = flows.towns.length - pts.length;
+  cap.textContent = `Towns named on the journeys of ${flows.records.toLocaleString()} of these works, with the moves between them. Dot size and line width show the number of records. ${
+    left > 0 ? `${left} less frequent ${left === 1 ? "town is" : "towns are"} left off. ` : ""
+  }Borders of 1 January 1939.`;
+  fig.appendChild(cap);
+  host.appendChild(fig);
+
+  const maxN = Math.max(...pts.map((t) => t.n));
+  const maxL = Math.max(1, ...legsIn.map((l) => l[2]));
+  let drawnAt = 0;
+  const draw = () => {
+    const shown = svg.getBoundingClientRect().width || 600;
+    if (Math.abs(shown - drawnAt) < 4) return;
+    drawnAt = shown;
+    const u = vw / shown;
+    svg.replaceChildren();
+    el("path", { d: stippleDots(map.mask, vx, vy, vw, vh, 4 * u), class: "jmap-land", "stroke-width": (1.5 * u).toFixed(2) }, svg);
+    if (map.coast) el("path", { d: map.coast, class: "jmap-coast" }, svg);
+    if (map.borders) el("path", { d: map.borders, class: "jmap-border" }, svg);
+    const countryLayer = el("g", {}, svg);
+    const byId = Object.fromEntries(pts.map((t) => [t.id, t]));
+    const legLayer = el("g", { class: "jmap-legs" }, svg);
+    for (const [ia, ib, n] of legsIn.slice().reverse()) {
+      const a = byId[ia];
+      const b = byId[ib];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const bend = Math.min(0.22 * len, 60 * u);
+      const qx = (a.x + b.x) / 2 + (dy / len) * bend;
+      const qy = (a.y + b.y) / 2 - (dx / len) * bend;
+      const g = el("g", { class: "jmap-leg jmap-flow" }, legLayer);
+      const w = (0.7 + 3.3 * Math.sqrt(n / maxL)) * u;
+      el("path", { d: `M${a.x} ${a.y}Q${qx} ${qy} ${b.x} ${b.y}`, class: "jmap-arc", style: `stroke-width:${w.toFixed(2)}` }, g);
+      const mx = 0.25 * a.x + 0.5 * qx + 0.25 * b.x;
+      const my = 0.25 * a.y + 0.5 * qy + 0.25 * b.y;
+      const ang = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+      const c = 2.4 * u + w * 0.4;
+      el("path", { d: `M${-c} ${-c}L${c * 0.6} 0L${-c} ${c}`, class: "jmap-chev", transform: `translate(${mx} ${my}) rotate(${ang})` }, g);
+      const title = el("title", {}, g);
+      title.textContent = `${a.names[0]} → ${b.names[0]}: ${n.toLocaleString()} ${n === 1 ? "record" : "records"}`;
+    }
+    // Label the larger towns; the rest keep a dot with a tooltip, so a cluster of depots stays legible.
+    const top = shown < 520 ? 5 : 8;
+    const labelled = pts.map((t, i) => i < top || (shown >= 520 && t.n >= maxN * 0.08));
+    const labels = placeLabels(pts.map((t, i) => (labelled[i] ? t : { ...t, names: [""], stops: [] })), { vx, vy, vw, vh, u });
+    const nodeLayer = el("g", { class: "jmap-nodes" }, svg);
+    pts.forEach((t, ti) => {
+      const L = labels[ti];
+      const g = el("g", { class: "jmap-node", tabindex: "0" }, nodeLayer);
+      const r = (2.5 + 7 * Math.sqrt(t.n / maxN)) * u;
+      el("circle", { cx: t.x, cy: t.y, r: r + 6 * u, class: "jmap-halo" }, g);
+      el("circle", { cx: t.x, cy: t.y, r, class: "jmap-dot", "stroke-width": 1.3 * u }, g);
+      const lx = t.x + L.side * (r + 5 * u);
+      const anchor = L.side > 0 ? "start" : "end";
+      if (labelled[ti]) {
+        const name = el("text", { x: lx, y: t.y + L.dy + 1 * u, class: "jmap-name", "text-anchor": anchor, "font-size": (13 * u).toFixed(2), "stroke-width": (3.5 * u).toFixed(2) }, g);
+        name.textContent = t.names[0];
+        const nums = el("text", { x: lx, y: t.y + L.dy + 12 * u, class: "jmap-nums", "text-anchor": anchor, "font-size": (9.5 * u).toFixed(2), "stroke-width": (3 * u).toFixed(2) }, g);
+        nums.textContent = L.nums;
+      }
+      const title = el("title", {}, g);
+      title.textContent = `${t.names[0]}: on the journey of ${t.n.toLocaleString()} ${t.n === 1 ? "record" : "records"}`;
+    });
+    const boxes = labels.filter((_, i) => labelled[i]).map((L) => L.box).concat(pts.map((t) => [t.x - 10 * u, t.y - 10 * u, 20 * u, 20 * u]));
+    for (const [text, x, y] of map.labels) {
+      const half = text.length * 4.2 * u;
+      if (x - half < vx + 4 * u || x + half > vx + vw - 4 * u || y < vy + 10 * u || y > vy + vh - 6 * u) continue;
+      if (boxes.some((b) => overlaps([x - half, y - 8 * u, 2 * half, 10 * u], b))) continue;
+      const tt = el("text", { x, y, class: "jmap-country", "font-size": (8 * u).toFixed(2), "letter-spacing": (2 * u).toFixed(2), "stroke-width": (3 * u).toFixed(2) }, countryLayer);
+      tt.textContent = text;
+    }
+  };
+  draw();
+  if (typeof ResizeObserver === "function") new ResizeObserver(draw).observe(fig);
+}

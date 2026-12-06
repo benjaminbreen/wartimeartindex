@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Names: collectors, dealers and auction houses — The Wartime Art Index</title>
+    <meta
+      name="description"
+      content="Collectors, dealers, auction houses and Nazi agencies named in wartime art records, each with every record that names them across auction catalogues, the Linz and Göring databases and the ERR's records of seized art."
+    />
+    <!--page-path:/names-->
+    <!--head:common-->
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="/" class="brand-wordmark">THE WARTIME ART INDEX</a>
+        <nav class="header-nav" aria-label="Primary">
+          <a class="nav-link" href="/">Search</a>
+          <a class="nav-link" href="/matches">Matches</a>
+          <a class="nav-link active" href="/names" aria-current="page">Names</a>
+          <a class="nav-link" href="/atlas.html">All photographs</a>
+          <a class="nav-link" href="/about">About</a>
+          <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container matches-page names-page">
+      <header class="matches-head">
+        <p class="micro-label">Names</p>
+        <h1>Collectors, dealers and auction houses</h1>
+        <p class="matches-lede">
+          Each page gathers every record that names one owner, dealer, auction house or agency, across all the
+          sources: a collection seized in Paris and listed on ERR cards, the same owner named as a previous owner in
+          the Linz or Göring records, or a dealer who sold to both.
+        </p>
+        <p class="matches-how">
+          The records spell names in many ways (“Hofer, Walter Andreas”, “Walter Andreas Hofer”). The list of names
+          and their spellings was drawn up by Claude (AI) from the most frequent names in the records and checked
+          against what each spelling matched, not by a person. It covers names that appear in about eight records or
+          more. Check the record itself before relying on a match. <a href="/about#names">How names are matched</a>
+        </p>
+      </header>
+
+      <div class="matches-controls" role="search">
+        <div class="segmented matches-tiers" role="radiogroup" aria-label="Kind">
+          <button type="button" class="seg-btn active" data-kind="" role="radio" aria-checked="true">All</button>
+          <button type="button" class="seg-btn" data-kind="collector" role="radio" aria-checked="false">Collectors</button>
+          <button type="button" class="seg-btn" data-kind="dealer" role="radio" aria-checked="false">Dealers</button>
+          <button type="button" class="seg-btn" data-kind="auction house" role="radio" aria-checked="false">Auction houses</button>
+          <button type="button" class="seg-btn" data-kind="agency" role="radio" aria-checked="false">Agencies</button>
+        </div>
+        <label class="matches-field">
+          <span class="micro-label">Sort</span>
+          <select id="n-sort">
+            <option value="count">Most records first</option>
+            <option value="name">Name</option>
+          </select>
+        </label>
+        <label class="matches-field matches-q">
+          <span class="micro-label">Filter</span>
+          <input id="n-q" type="search" placeholder="Name or city…" autocomplete="off" />
+        </label>
+      </div>
+      <p class="matches-count" id="n-count" aria-live="polite">Loading names…</p>
+      <ol class="names-list" id="n-list"></ol>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <p>
+          The Wartime Art Index: 36,740 photographs from 1933–1945 auction catalogues, the Linz and Göring
+          archives, the ERR's records of seized art and Wikimedia Commons. Research overseen by Benjamin Breen, University of California, Santa Cruz.
+        </p>
+      </div>
+    </footer>
+    <script type="module" src="/src/names-page.js"></script>
+  </body>
+</html>
