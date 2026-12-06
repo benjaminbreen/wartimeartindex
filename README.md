@@ -126,6 +126,23 @@ Every pair the rule proposes, and every rejected candidate scoring 0.92 or more,
 
 Of 634 pairs checked, 392 were the same object, 17 a copy or version, 2 unclear and 223 different. The 24 pairs first marked unclear were looked at again at a larger size after a reader pointed out an obvious match among them; 13 were the same object, 2 a copy or version and 7 different. A fourth column in the file holds a short note where a verdict needs one, such as a catalogue plate printed in mirror image. The rule's thresholds alone were not reliable: about one in five of the pairs it proposed with lower scores were different objects, and some near-identical pairs scored low on the measures above. A random sample of 45 rejected candidates scoring 0.88–0.92 contained no matches. The current build has 411 pairs among 790 photographs.
 
+## After the war: NK and MNR numbers
+
+Many Linz and Göring records end with a post-war inventory number: "Nederlands Kunstbezit 1678" or "NK 1678" for works handed to the Netherlands, "MNR 123" (or "MNR OAR 456", "MNR RFR 9") for works handed to France. Records with one show a "Today" section after the provenance, saying what the Dutch or French database records about the work now. The data is `public/data/postwar.json`:
+
+```bash
+scripts/cache/.venv-atlas/bin/python scripts/fetch_postwar.py   # network; about 20 minutes; only when records change
+scripts/cache/.venv-atlas/bin/python scripts/build_postwar.py   # before build_names.py, which reads its output
+```
+
+- `fetch_postwar.py` finds the numbers in the provenance text and looks each one up, writing `scripts/postwar_sources.json`. NK numbers come from Collectie Nederland's WO2 database (wo2.collectienederland.nl) through its OAI-PMH endpoint (`verb=GetRecord`), as that site asks automated users to do; its record pages refuse bulk requests. MNR numbers come from POP, the French Ministry of Culture's heritage platform (Rose-Valland base), one notice page per number. Requests are one a second. Only the fields used are kept: POP pages also carry the names and emails of staff who edited a notice, which are not stored.
+- The NK database gives the restitution status (no claim, claim rejected, claim pending, restituted) and the Restitutions Committee cases with date and link. It does not say which museum a work is lent to. The French database gives the museum the work is assigned to, or the date and family it was restituted to.
+- Each number is the record's own statement. The page shows the database's title and maker beside it so the two can be compared. `build_postwar.py` compares the pair by Munich Collecting Point number, artist and size and prints the pairs where none agree; Claude looked at all 81 (December 2026). Almost all are the same work under a later attribution or measured differently. Five plainly describe another object; the number is wrong in the source record (one marks it "(?)"), and these are listed in `WRONG_NUMBER` and shown as a warning only.
+
+The outcomes also appear on Names pages and in search. Each name page with such works has an "After the war" section counting them by outcome (no claim, claim rejected, claim pending, restituted; in a French museum, restituted, stolen), counted by NK or MNR number since one work can have a Linz and a Göring record; each count filters the record list, and each record row shows its outcome. The search page's "Record status" menu has four of the outcomes, read from `postwar_index.json` (record numbers by outcome, written by `build_postwar.py`).
+
+Lookups made December 2026: 846 NK numbers on 893 records (368 with no claim, 243 claims rejected, 25 pending, 210 restituted) and 120 French numbers (9 restituted, 1 recorded as stolen in 1977, the rest in French museums, 49 at the Louvre); 1,008 records in all.
+
 ## Names: collectors, dealers and auction houses
 
 The Names pages (`/names`, `/names/<id>`) gather every record that names one collector, dealer, auction house or agency. The data is in `public/data/names/`, built after the records and `err_map.json`:

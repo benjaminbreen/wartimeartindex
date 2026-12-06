@@ -27,6 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "public" / "data"
 OUT = DATA / "names"
+POSTWAR = DATA / "postwar.json"  # NK and MNR outcomes, from build_postwar.py (run that first)
 IMAGES = ROOT / "scripts" / "name_images.json"  # portraits and logos from Wikimedia Commons, by name id
 sys.path.insert(0, str(ROOT / "scripts"))
 from names_list import NAMES  # noqa: E402
@@ -85,6 +86,10 @@ NOT_NAME_WORDS = {
     "Aus", "Von", "Bei", "Durch", "Über", "Belgisch", "Consorts", "Fam", "Herr", "Herrn", "Reichsmarschall",
     "Ministerpräsident", "Sonderauftrag", "Führerbau", "Kunstsammlung", "Gemälde", "Vorm",
 }
+
+
+# Post-war outcomes, in the order shown on name pages.
+OUTCOMES = ["nk-none", "nk-rejected", "nk-pending", "nk-restituted", "mnr-museum", "mnr-restituted", "mnr-stolen"]
 
 
 def spans(rx, *texts, pair=False):
@@ -181,6 +186,23 @@ def main():
     lab = json.loads((DATA / "labels.json").read_text())["items"]
     emap = json.loads((DATA / "err_map.json").read_text())
     images = json.loads(IMAGES.read_text()) if IMAGES.exists() else {}
+    postwar = json.loads(POSTWAR.read_text())["records"] if POSTWAR.exists() else {}
+
+    def outcome_no(i):
+        """What the Dutch or French database says happened to the work, as (code, number), or ("", "")."""
+        for e in postwar.get(str(i), []):
+            if e.get("wrong"):
+                continue
+            if e["k"] == "NK":
+                return (f"nk-{e['status']}" if e.get("status") else "", e["no"])
+            if e.get("restituted"):
+                return ("mnr-restituted", e["no"])
+            return ("mnr-stolen" if e.get("stolen") else "mnr-museum", e["no"])
+        return ("", "")
+
+    def outcome(i):
+        return outcome_no(i)[0]
+
     dhm_rules = [(re.compile(p), n) for p, n in emap["dhm"]]
     recs = []
     for f in sorted((DATA / "records").glob("r*.json")):
@@ -279,6 +301,7 @@ def main():
                     [role_list.index(x) for x in sorted(e["roles"], key=role_list.index)],
                     tix,
                     st,
+                    outcome(i),
                 ]
             )
         # Where these works went: towns on their journeys, and moves between towns, counted by record.
@@ -308,6 +331,8 @@ def main():
                     break
             if cover is not None:
                 break
+        # Counted by work (NK or MNR number), since one work can have a Linz and a Göring record.
+        outcomes = Counter(code for code, no in {outcome_no(r[0]) for r in rows} if code)
         page = {
             "id": n["id"],
             "name": n["name"],
@@ -320,6 +345,7 @@ def main():
             "about": [[k, v] for k, v in about.get(n["id"], {}).items()],
             "texts": texts,
             "flows": flows,
+            "outcomes": [[k, outcomes[k]] for k in OUTCOMES if outcomes[k]],
             "image": image,
             "wikidata": wikidata,
             "cover": cover,

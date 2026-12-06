@@ -27,6 +27,7 @@ const params = new URLSearchParams(location.search);
 const state = {
   role: params.get("role") ?? "",
   src: params.get("src") ?? "",
+  after: params.get("after") ?? "",
   sort: ["title", "src"].includes(params.get("sort")) ? params.get("sort") : "year",
   q: params.get("q") || "",
   shown: PAGE,
@@ -85,7 +86,7 @@ async function init() {
     const sec = document.createElement("section");
     sec.className = "name-flows";
     sec.innerHTML = `<h2 class="name-sec-title">Where these works went</h2>`;
-    document.querySelector(".name-records")?.before(sec);
+    (document.querySelector(".name-outcomes") || document.querySelector(".name-records"))?.before(sec);
     mountFlowMap(sec, D.flows, DATA_BASE);
   }
   rows = D.records.map((r) => ({
@@ -95,6 +96,7 @@ async function init() {
     src: r[3],
     year: r[4] || 9999,
     roles: r[5],
+    after: r[8] || "",
     text: fold(`${r[1]} ${r[2]} ${r[6].map((k) => D.texts[k]).join(" ")} ${r[7]}`),
   }));
 
@@ -107,6 +109,7 @@ async function init() {
   }
   if (!D.by_src[state.src]) state.src = "";
   if (!D.roles[state.role]) state.role = "";
+  if (!(D.outcomes || []).some(([k]) => k === state.after)) state.after = "";
   sel.value = state.src;
   $("name-sort").value = state.sort;
   $("name-q").value = state.q;
@@ -123,6 +126,12 @@ async function init() {
   document.querySelectorAll(".name-filter[data-role]").forEach((b) =>
     b.addEventListener("click", () => update({ role: state.role === b.dataset.role ? "" : b.dataset.role }))
   );
+  document.querySelectorAll(".name-outcome[data-outcome]").forEach((b) =>
+    b.addEventListener("click", () => {
+      update({ after: state.after === b.dataset.outcome ? "" : b.dataset.outcome });
+      if (state.after) document.querySelector(".name-records")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    })
+  );
   $("name-more").addEventListener("click", () => {
     state.shown += PAGE;
     render(false);
@@ -136,6 +145,7 @@ function update(patch) {
   const p = new URLSearchParams();
   if (state.role !== "") p.set("role", state.role);
   if (state.src !== "") p.set("src", state.src);
+  if (state.after) p.set("after", state.after);
   if (state.sort !== "year") p.set("sort", state.sort);
   if (state.q) p.set("q", state.q);
   history.replaceState(null, "", p.toString() ? `?${p}` : location.pathname);
@@ -148,7 +158,11 @@ function apply() {
   const role = state.role === "" ? -1 : +state.role;
   const src = state.src === "" ? -1 : +state.src;
   filtered = rows.filter(
-    (r) => (role < 0 || r.roles.includes(role)) && (src < 0 || r.src === src) && words.every((w) => r.text.includes(w))
+    (r) =>
+      (role < 0 || r.roles.includes(role)) &&
+      (src < 0 || r.src === src) &&
+      (!state.after || r.after === state.after) &&
+      words.every((w) => r.text.includes(w))
   );
   const by = {
     year: (a, b) => a.year - b.year || a.src - b.src || a.idx - b.idx,
@@ -156,6 +170,11 @@ function apply() {
     src: (a, b) => a.src - b.src || a.year - b.year || a.idx - b.idx,
   }[state.sort];
   filtered.sort(by);
+  document.querySelectorAll(".name-outcome[data-outcome]").forEach((b) => {
+    const on = b.dataset.outcome === state.after;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
   document.querySelectorAll(".name-filter[data-role]").forEach((b) => {
     const on = b.dataset.role === state.role;
     b.classList.toggle("active", on);

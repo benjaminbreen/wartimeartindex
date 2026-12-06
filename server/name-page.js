@@ -18,6 +18,17 @@ export const KIND_LABELS = {
 };
 const SERVER_ROWS = 60;
 
+/** Post-war outcomes (scripts/build_postwar.py), as the Dutch NK and French MNR databases record them. */
+export const OUTCOME_LABELS = {
+  "nk-none": "Dutch national collection, no claim made",
+  "nk-rejected": "Dutch national collection, claim rejected",
+  "nk-pending": "Dutch national collection, claim pending",
+  "nk-restituted": "Restituted from the Dutch national collection",
+  "mnr-museum": "In a French museum, awaiting its owners (MNR)",
+  "mnr-restituted": "Restituted from the French MNR list",
+  "mnr-stolen": "French MNR list, recorded as stolen",
+};
+
 const esc = (s) =>
   String(s ?? "")
     .replace(/&/g, "&amp;")
@@ -47,7 +58,7 @@ export function countSentence(d) {
 
 /** One row of the record list, as plain HTML. */
 export function rowHtml(d, row) {
-  const [idx, title, sub, src, year, roleIx, textIx, status] = row;
+  const [idx, title, sub, src, year, roleIx, textIx, status, outcome] = row;
   const roles = roleIx.map((k) => d.roles[k][0]);
   const texts = textIx.map((k) => d.texts[k]);
   return `<li class="name-row" data-idx="${idx}">
@@ -60,6 +71,7 @@ export function rowHtml(d, row) {
       ${sub ? `<span class="name-row-sub">${esc(sub)}</span>` : ""}
       ${texts.map((t) => `<span class="name-row-quote">${esc(t)}</span>`).join("")}
       ${status ? `<span class="name-row-status">${esc(status)}</span>` : ""}
+      ${outcome && OUTCOME_LABELS[outcome] ? `<span class="name-row-outcome is-${esc(outcome)}">Today: ${esc(OUTCOME_LABELS[outcome])}</span>` : ""}
     </div>
   </li>`;
 }
@@ -161,6 +173,26 @@ export async function renderNamePage(rawId, { getTemplate, getName, siteUrl = ""
     )
     .join("");
 
+  const outcomes = (d.outcomes || []).filter(([k]) => OUTCOME_LABELS[k]);
+  const nWorks = outcomes.reduce((a, [, n]) => a + n, 0);
+  const after = outcomes.length
+    ? `<section class="name-outcomes" aria-label="After the war">
+        <h2 class="name-sec-title">After the war</h2>
+        <p class="name-outcomes-lede">${nWorks.toLocaleString("en-US")} ${nWorks === 1 ? "work" : "works"} in these records ${
+          nWorks === 1 ? "has" : "have"
+        } a Dutch NK or French MNR number. What the Dutch and French databases record about ${nWorks === 1 ? "it" : "them"} now:</p>
+        <div class="name-outcome-list" role="group" aria-label="Post-war outcome">${outcomes
+          .map(
+            ([k, n]) =>
+              `<button type="button" class="name-outcome is-${esc(k)}" data-outcome="${esc(k)}" aria-pressed="false"><span class="name-outcome-n">${n.toLocaleString(
+                "en-US"
+              )}</span><span class="name-outcome-label">${esc(OUTCOME_LABELS[k])}</span></button>`
+          )
+          .join("")}</div>
+        <p class="name-outcomes-note">Counted by work: one work can have both a Linz and a Göring record. Select one to list its records. The numbers come from the records and were looked up in December 2026; the name may be any owner or dealer in a work's history, not the claimant. <a href="/about#today">About these numbers</a></p>
+      </section>`
+    : "";
+
   const rows = d.records.slice(0, SERVER_ROWS).map((r) => rowHtml(d, r)).join("");
   const more =
     d.records.length > SERVER_ROWS
@@ -190,6 +222,7 @@ export async function renderNamePage(rawId, { getTemplate, getName, siteUrl = ""
           ${spellings}
           ${about}
         </header>
+        ${after}
         <section class="name-records" aria-label="Records">
           <div class="name-controls">
             <div class="name-filters" role="group" aria-label="Role">${roles}</div>

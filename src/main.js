@@ -4,6 +4,7 @@ import { DATA_BASE, dataUrl } from "./data.js";
 import { mountJourneyMap } from "./journey-map.js";
 import { loadMatches, renderMatchSection, fillMatchThumbs } from "./matches.js";
 import { loadNameLinks, insertNameLinks } from "./names.js";
+import { loadPostwar, insertPostwar } from "./postwar.js";
 const MOSAIC_DISPLAY_COUNT = 216;
 const DECORATIVE_TYPE_NAMES = new Set([
   "ceramics_porcelain",
@@ -594,6 +595,14 @@ function addMatches(idx, container) {
   });
 }
 
+/** Add "Today" (NK and MNR numbers) to a record in the dialog. */
+function addPostwar(idx, container) {
+  loadPostwar(DATA_BASE).then((d) => {
+    if (activeRecord?.idx !== idx) return;
+    insertPostwar(container, idx, d);
+  });
+}
+
 /** Add "Names in this record" to a record in the dialog. */
 function addNameLinks(idx, container) {
   loadNameLinks(DATA_BASE).then((d) => {
@@ -614,6 +623,7 @@ async function fillRecord(idx, container, score = null) {
     wireRecordActions(container);
     addMatches(rec.idx, container);
     addNameLinks(rec.idx, container);
+    addPostwar(rec.idx, container);
     const media = container === inspectRail ? inspectSplitView.querySelector(".inspect-media") : null;
     if (media) mountJourneyMap(rec, media, container, DATA_BASE);
     pageLink.href = recordPagePath(idx);

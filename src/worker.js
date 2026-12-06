@@ -65,6 +65,7 @@ let manifest = null;
 // items.json (scripts/build_search_files.py): source fields per item (items), catalogues (cats), and
 // lab = [title, subtitle, status, flags, record type, image-only type, image-only title] per item.
 let data = null;
+let postwar = {}; // outcome code ("nk_rejected", "mnr_museum", ...) -> Set of record idx
 let embBytes = null; // Int8Array of length N * 768
 let scales = null; // Float32Array of length N
 // search.json: lower-case text per item, record text first, then \u0001 and image-only AI text.
@@ -176,9 +177,16 @@ function loadManifest() {
 function loadItems(base) {
   setBase(base);
   if (!itemsPromise) {
-    itemsPromise = fetchCachedWithProgress(dataUrl("items.json", dataBase))
-      .then((buf) => {
+    itemsPromise = Promise.all([
+      fetchCachedWithProgress(dataUrl("items.json", dataBase)),
+      // Post-war outcomes from the Dutch NK and French MNR databases (scripts/build_postwar.py).
+      fetch(dataUrl("postwar_index.json", dataBase))
+        .then((r) => (r.ok ? r.json() : {}))
+        .catch(() => ({})),
+    ])
+      .then(([buf, outcomes]) => {
         data = decodeJson(buf);
+        postwar = Object.fromEntries(Object.entries(outcomes).map(([k, v]) => [k, new Set(v)]));
         count = data.count;
         const shown = data.lab.reduce((n, l) => n + (l && l[3] & 16 ? 0 : 1), 0);
         post({ type: "meta-ready", count, shown, typeCounts: data.type_counts });
@@ -396,6 +404,7 @@ function passesCommonFilters(idx, filters) {
     if (statusFilter === "federal" && st !== "federal" && st !== "federal_sold") return false;
     if (statusFilter === "prior_unrecorded" && !(fl & 1)) return false;
     if (statusFilter === "persecution" && !(fl & 6)) return false;
+    if (/^(nk|mnr)_/.test(statusFilter) && !postwar[statusFilter]?.has(idx)) return false;
   }
 
   const sourceFilter = filters?.source || "all";

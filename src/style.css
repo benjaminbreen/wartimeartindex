@@ -3032,3 +3032,118 @@ a.nav-link {
     max-width: 110px;
   }
 }
+
+/* "Today": NK and MNR numbers, from the Dutch and French databases. */
+.rec-now .now-item {
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--line);
+}
+.rec-now .now-item:first-of-type {
+  border-top: 0;
+  padding-top: 2px;
+}
+.rec-now p {
+  margin: 0 0 4px;
+}
+.now-head {
+  font-size: 15px;
+  line-height: 1.5;
+}
+.now-no {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  padding: 1px 6px;
+  margin-right: 6px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  white-space: nowrap;
+}
+.now-line,
+.now-src {
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.now-desc,
+.now-src {
+  color: var(--muted);
+}
+.now-warn {
+  color: var(--accent, #9b3d2b);
+}
+
+/* Name pages: "After the war" outcomes, which filter the record list. */
+.name-outcomes {
+  max-width: 860px;
+  margin: 26px 0 6px;
+}
+.name-outcomes-lede {
+  margin: 8px 0 10px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.name-outcome-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+}
+.name-outcome {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px 12px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--outcome, var(--line));
+  border-radius: 4px;
+  cursor: pointer;
+}
+.name-outcome:hover {
+  border-color: var(--muted);
+  border-left-color: var(--outcome, var(--muted));
+}
+.name-outcome.active {
+  background: color-mix(in srgb, var(--outcome, var(--ink)) 12%, var(--panel));
+  border-color: var(--outcome, var(--ink));
+}
+.name-outcome-n {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  min-width: 2.2em;
+}
+.name-outcome-label {
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+.name-outcomes-note {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.is-nk-none,
+.is-mnr-museum {
+  --outcome: #8a6d1f;
+}
+.is-nk-rejected,
+.is-mnr-stolen {
+  --outcome: #8f2f24;
+}
+.is-nk-pending {
+  --outcome: #5a6b8c;
+}
+.is-nk-restituted,
+.is-mnr-restituted {
+  --outcome: #3f6b4a;
+}
+.name-row-outcome {
+  display: block;
+  margin-top: 3px;
+  padding-left: 7px;
+  font-size: 12.5px;
+  border-left: 3px solid var(--outcome, var(--line));
+  color: var(--muted);
+}

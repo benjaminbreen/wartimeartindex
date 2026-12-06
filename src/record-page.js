@@ -6,6 +6,7 @@ import { DATA_BASE } from "./data.js";
 import { mountJourneyMap } from "./journey-map.js";
 import { loadMatches, renderMatchSection, fillMatchThumbs } from "./matches.js";
 import { loadNameLinks, insertNameLinks } from "./names.js";
+import { loadPostwar, insertPostwar } from "./postwar.js";
 import { ThumbnailStore } from "./thumbs.js";
 
 const article = document.querySelector(".record-layout");
@@ -84,6 +85,11 @@ if (figure && main && main.querySelector(".rec-journey") && Number.isFinite(idx)
 // "Names in this record": links to the pages for the collectors, dealers and auction houses it names.
 if (main && Number.isFinite(idx)) {
   loadNameLinks(DATA_BASE).then((d) => insertNameLinks(main, idx, d));
+}
+
+// "Today": what the Dutch or French database says about a work with an NK or MNR number.
+if (main && Number.isFinite(idx)) {
+  loadPostwar(DATA_BASE).then((d) => insertPostwar(main, idx, d));
 }
 
 // "Possibly the same object": photographs in other sources that look like this one.
