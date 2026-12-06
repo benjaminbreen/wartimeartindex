@@ -356,7 +356,7 @@
 25062	31719	different
 25062	36097	different
 25193	31719	different
-25338	27539	same
+25338	27539	version	Dorotheum lot 4 is oil on canvas, 40 × 50 cm; Linz 0317 is a watercolour, 41 × 29.5 cm, and the figures differ
 25360	31689	same
 25386	30302	same
 25782	30277	same
@@ -638,3 +638,12 @@
 34206	36266	version
 34568	35494	same
 34572	35516	same
+4731	27711	same	found by point-by-point image matching in the pilot workspace (v8), not by build_matches.py
+20987	27314	same	found by point-by-point image matching in the pilot workspace (v8), not by build_matches.py
+13417	32321	same	found by point-by-point image matching in the pilot workspace (v8), not by build_matches.py
+9394	30980	same	found by point-by-point image matching in the pilot workspace (v8), not by build_matches.py
+16812	29402	same	found by point-by-point image matching in the pilot workspace (v8), not by build_matches.py
+2423	32918	same	found by point-by-point image matching in the pilot workspace (v8), not by build_matches.py
+16390	30304	same	found by point-by-point image matching in the pilot workspace (v8), not by build_matches.py
+6508	27431	same	found by point-by-point image matching in the pilot workspace (v8), not by build_matches.py
+11092	32693	same	found by point-by-point image matching in the pilot workspace (v8), not by build_matches.py

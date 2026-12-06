@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { defineConfig } from "vite";
 import { recordPagesPlugin } from "./server/vite-record-pages.js";
+import { LEAD_PAGES } from "./src/leads-list.js";
 
 /* /data/* is served with a one-year immutable cache, so every data URL carries ?v=<hash of the
    data files>. Rebuilding any data file changes the hash, and returning visitors fetch the new copy. */
@@ -35,6 +36,9 @@ export default defineConfig({
         atlas: resolve(__dirname, "atlas.html"),
         about: resolve(__dirname, "about.html"),
         matches: resolve(__dirname, "matches.html"),
+        museums: resolve(__dirname, "museums.html"),
+        leads: resolve(__dirname, "leads.html"),
+        ...Object.fromEntries(LEAD_PAGES.map((s) => [`lead-${s}`, resolve(__dirname, `leads/${s}.html`)])),
         names: resolve(__dirname, "names.html"),
         name: resolve(__dirname, "name.html"),
         record: resolve(__dirname, "record.html"),

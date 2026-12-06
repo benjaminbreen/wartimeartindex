@@ -19,6 +19,8 @@
         <nav class="header-nav" aria-label="Primary">
           <a class="nav-link" href="/">Search</a>
           <a class="nav-link" href="/matches">Matches</a>
+          <a class="nav-link" href="/museums">Museums</a>
+          <a class="nav-link" href="/leads">Leads</a>
           <a class="nav-link" href="/names">Names</a>
           <a class="nav-link" href="/atlas.html">All photographs</a>
           <a class="nav-link active" href="/about" aria-current="page">About</a>
@@ -53,6 +55,7 @@
           <a href="#records">How a record is built</a>
           <a href="#status">Record status</a>
           <a href="#matches">Visual matching</a>
+          <a href="#museums">Now in museums</a>
           <a href="#names">Names</a>
           <a href="#today">After the war</a>
           <a href="#ai">AI text</a>
@@ -159,7 +162,7 @@
           and pendants by the same artist can look very alike.
         </p>
         <p>
-          The <a href="/matches">Matches</a> page lists 411 pairs of photographs from different sources that show
+          The <a href="/matches">Matches</a> page lists 420 pairs of photographs from different sources that show
           the same object or the same composition, for example a painting sold at auction in 1938 that later appears
           in the Linz records, or a work the ERR seized in Paris that entered Göring's collection. Records with a match
           show them under “Possibly the same object”.
@@ -172,11 +175,51 @@
         </p>
         <p>
           Each proposed pair, and each rejected pair that scored high, was then checked by eye by Claude (AI) from the
-          small photographs, not by a person. Of 634 pairs checked, 392 were judged the <strong>same object</strong>,
-          17 a <strong>copy or version</strong> (the same composition, but differences show a second painting), and 2
+          small photographs, not by a person. Of 643 pairs checked, 400 were judged the <strong>same object</strong>,
+          18 a <strong>copy or version</strong> (the same composition, but differences show a second painting), and 2
           <strong>unclear</strong>; the rest showed different objects and were left out. The pairs first marked unclear
           were looked at again at a larger size, and most turned out to be clear. The verdicts are in the
           project's code repository. Check both records before relying on a pair.
+        </p>
+        <p>
+          Nine of the pairs were not proposed by this method. They came from the point-by-point comparison described
+          under <a href="#museums">Now in museums</a>, which found them among the Linz and Göring records and the auction
+          plates; they were checked by eye in the same way.
+        </p>
+
+        <h2 id="museums">Now in museums</h2>
+        <p>
+          The <a href="/museums">Museums</a> page shows 207 paintings in 29 museum and state collections that match 218
+          records in the index: auction lots, Linz and Göring records, ERR cards and Wikimedia images. Most of the
+          collections are ones that publish their images openly (among them the Rijksmuseum, the Bavarian State Painting
+          Collections, the Metropolitan Museum, the National Gallery of Art in Washington, Cleveland, Minneapolis and the
+          Getty); others were reached through Wikidata and museum-digital. The Dutch NK collection and the French MNR
+          works are included where the match itself identifies the work.
+        </p>
+        <p>
+          The comparison was run in a separate research workspace in November and December 2026, with an AI coding
+          agent (Gemini). About 37,600 museum paintings were compared with every photograph in the index, first by
+          overall likeness (DINOv2) and then point by point: matching details were located in both photographs (LoFTR),
+          the two were aligned, and the aligned images were compared pixel by pixel. A pair was kept when at least 95
+          details lined up and the aligned images agreed closely. That gave 240 pairs. Each was then checked by eye by
+          Claude (AI), not by a person. Sixteen were left out: two museum objects are postcards printed from the
+          painting, six show another version of the composition, one repeats an object already listed under its current holder, four could not be settled from the photographs, and
+          three are entries in which the Berlin Gemäldegalerie records a painting destroyed in 1945, not one it holds.
+        </p>
+        <p>
+          <strong>Not named in the record</strong> marks pairs where the index record does not mention the museum. For
+          many Linz and Göring records the museum is already in the post-war note; for auction lots and ERR cards it
+          rarely is. A match shows that two photographs show one painting. It says nothing about how the painting reached
+          the museum, and the museum's own provenance may already record the wartime history. Read the museum's record
+          before drawing conclusions. Museum photographs are shown small, with a link to the museum's record or, where
+          the museum has no open record page, to Wikidata.
+        </p>
+
+        <p>
+          The <a href="/leads">Leads</a> pages write up a few of these matches where the catalogue adds something the
+          holder's published record leaves out. Each quotes the catalogue pages and the current records, says what is
+          not known, and lists what would settle the case. They are leads for the holders and for claimants, not
+          findings of loss.
         </p>
 
         <h2 id="names">Names</h2>

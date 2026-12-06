@@ -74,6 +74,18 @@
       "destination": "/matches.html"
     },
     {
+      "source": "/museums",
+      "destination": "/museums.html"
+    },
+    {
+      "source": "/leads",
+      "destination": "/leads.html"
+    },
+    {
+      "source": "/leads/:slug",
+      "destination": "/leads/:slug.html"
+    },
+    {
       "source": "/names",
       "destination": "/names.html"
     },

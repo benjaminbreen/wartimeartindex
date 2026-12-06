@@ -153,7 +153,7 @@ export function recordPagesPlugin() {
     configureServer(server) {
       // Clean addresses for the standalone pages, as vercel.json rewrites them in production.
       server.middlewares.use((req, _res, next) => {
-        const m = (req.url || "").match(/^\/(about|matches|names)\/?(\?.*)?$/);
+        const m = (req.url || "").match(/^\/(about|matches|museums|names|leads|leads\/[a-z0-9-]+)\/?(\?.*)?$/);
         if (m) req.url = `/${m[1]}.html${m[2] || ""}`;
         next();
       });

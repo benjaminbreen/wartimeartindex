@@ -10,6 +10,7 @@
  *   getThumbBytes(shard, offset, length) → Uint8Array of WebP bytes
  */
 
+import { LEAD_PAGES } from "../src/leads-list.js";
 import { SHARD, recordTitle, recordEyebrow, recordCitation, renderRecord, plateLabel } from "../src/records.js";
 
 export const RECORD_COUNT = 36877;
@@ -178,7 +179,7 @@ export function thumbShardName(shard) {
 
 export function sitemapXml(siteUrl, count = RECORD_COUNT, nameIds = []) {
   const base = siteUrl.replace(/\/$/, "");
-  const urls = [`${base}/`, `${base}/matches`, `${base}/names`, `${base}/about`, `${base}/atlas.html`];
+  const urls = [`${base}/`, `${base}/matches`, `${base}/museums`, `${base}/leads`, ...LEAD_PAGES.map((s) => `${base}/leads/${s}`), `${base}/names`, `${base}/about`, `${base}/atlas.html`];
   for (const id of nameIds) urls.push(`${base}/names/${id}`);
   for (let i = 0; i < count; i++) urls.push(`${base}/r/${i}`);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls

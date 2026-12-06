@@ -222,6 +222,15 @@ def dims_en(d: str) -> str:
     return d
 
 
+# Catalogue corrections by catalogue number in meta.json, checked on the Heidelberg title pages.
+CAT_FIXES = {
+    # helbing1934_11_06bd1: Strauss sale, part I, catalogue no. 42, held in Cologne (title page).
+    364: {"house_en": "Hugo Helbing (Frankfurt)", "sale_date": "November 6–8, 1934"},
+    # helbing1934_11_06bd2: Strauss sale, part II, catalogue no. 45, Frankfurt, 21–24 May 1935 (title page, canvas 0006).
+    380: {"house_en": "Hugo Helbing (Frankfurt)", "sale_date": "May 21–24, 1935"},
+}
+
+
 def date_en(d: str) -> str:
     d = norm_space(d)
     if not d:
@@ -509,6 +518,9 @@ def main() -> None:
     err_cards = load_jsonl(CACHE / "err_cards.jsonl", "card_id")
     captions = load_jsonl(CACHE / "gs_captions.jsonl", "crop_id")
     cats_en = load_jsonl(CACHE / "cats_en.jsonl", "id")
+    # Corrections to the cached catalogue translations, checked on the title pages.
+    for cid, fix in CAT_FIXES.items():
+        cats_en.setdefault(cid, {}).update(fix)
     items_en = load_jsonl(CACHE / "items_en.jsonl", "idx")
     record_ai = load_jsonl(CACHE / "record_ai.jsonl", "idx")
     vis = load_jsonl(CACHE / "visual_descriptions.jsonl", "idx")

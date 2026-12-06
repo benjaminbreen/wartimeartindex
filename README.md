@@ -124,7 +124,24 @@ How pairs are chosen:
 
 Every pair the rule proposes, and every rejected candidate scoring 0.92 or more, was then checked by eye from the thumbnails by Claude (December 2026), not by a person. The verdicts are in `scripts/match_review.tsv` and decide each pair's label: **same object**, **copy or version** (the same composition, but differences show a second painting), or **unclear**. Pairs judged different are left out. Pairs not in the file (for example after new records are added) are shown as unclear until they are reviewed; the script prints how many there are.
 
-Of 634 pairs checked, 392 were the same object, 17 a copy or version, 2 unclear and 223 different. The 24 pairs first marked unclear were looked at again at a larger size after a reader pointed out an obvious match among them; 13 were the same object, 2 a copy or version and 7 different. A fourth column in the file holds a short note where a verdict needs one, such as a catalogue plate printed in mirror image. The rule's thresholds alone were not reliable: about one in five of the pairs it proposed with lower scores were different objects, and some near-identical pairs scored low on the measures above. A random sample of 45 rejected candidates scoring 0.88–0.92 contained no matches. The current build has 411 pairs among 790 photographs.
+Of 643 pairs checked, 400 were the same object, 18 a copy or version, 2 unclear and 223 different. The 24 pairs first marked unclear were looked at again at a larger size after a reader pointed out an obvious match among them; 13 were the same object, 2 a copy or version and 7 different. A fourth column in the file holds a short note where a verdict needs one, such as a catalogue plate printed in mirror image. The rule's thresholds alone were not reliable: about one in five of the pairs it proposed with lower scores were different objects, and some near-identical pairs scored low on the measures above. A random sample of 45 rejected candidates scoring 0.88–0.92 contained no matches. Nine pairs were found not by this rule but by the point-by-point matching described under "Now in museums"; they are in the review file with a note, and `build_matches.py` keeps every reviewed pair it did not propose itself. The current build has 420 pairs among 808 photographs.
+
+## Now in museums
+
+The Museums page (`/museums`) shows records matched by image to paintings in museum and state collections today. The matching was done in the research workspace at `~/Code/Historical Mysteries/lost-art-photographs-pilot-2026-11-30` (rounds v4–v8, November–December 2026, run with Gemini): about 37,600 museum paintings were compared with the index's photographs by DINOv2 likeness, then point by point with LoFTR, a perspective fit and correlation of the aligned images. Two scripts bring the results here:
+
+```
+scripts/cache/.venv-atlas/bin/python scripts/collect_museum_matches.py   # reads the workspace; writes scripts/museum_candidates.json
+scripts/cache/.venv-atlas/bin/python scripts/build_museum_matches.py     # writes public/data/museum_matches.json and public/data/museum/*.webp
+```
+
+`collect_museum_matches.py` keeps the pairs that passed the workspace's own bar (at least 95 matched points and a correlation of at least 0.65) and maps both sides onto record numbers; pairs where both photographs are in the index go to the Matches page instead. Each museum pair was checked by eye by Claude (AI) from side-by-side photographs (`scripts/museum_review.tsv`): of 240, 224 were the same painting; two museum objects were postcards of the painting, six another version, one a second entry for an object already listed under its current holder, four unclear, and three Berlin Gemäldegalerie entries recorded war losses rather than holdings. Only "same" is shown. Museum photographs are copied at 320 pixels with a link to the museum's record. The page marks pairs whose record does not name the museum.
+
+The workspace's reports also claim that some museums' provenance omits the wartime history. Those claims compared against the provenance text the workspace had stored, which is often empty or just an accession year, so they are not repeated here.
+
+## Leads
+
+The Leads pages (`/leads`, `/leads/<slug>`) are hand-written write-ups of single matches. Each is a static page, `leads/<slug>.html`, with its images (crops of catalogue pages and the museum photograph, as WebP) in `public/leads/<slug>/`. The list of slugs is `src/leads-list.js`, which the build (`vite.config.js`) and the sitemap (`server/record-page.js`) both read; `leads.html` is the index. To add a lead, write the page, add its slug to the list and a card to `leads.html`. Every claim on a lead page should point to a catalogue scan or a published record.
 
 ## After the war: NK and MNR numbers
 

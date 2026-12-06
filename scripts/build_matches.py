@@ -230,6 +230,12 @@ def main():
             print(f"sources {a}-{b}: {len(A)} × {len(B)}, {len(pairs)} candidates", flush=True)
 
     review = load_review()
+    # Pairs checked by eye that the rule above did not propose: found another way, for example by the
+    # point-by-point image matching in the pilot workspace (noted in the review file). Kept with their verdict.
+    proposed = {(min(a, b), max(a, b)) for a, b, *_ in cand}
+    for (a, b), v in review.items():
+        if v != "different" and (a, b) not in proposed:
+            cand.append((a, b, float(x[a] @ x[b]), 0.0, False, 0.0))
     out = []
     for ia, ib, s, c, mu, m in cand:
         ra, rb = recs[ia], recs[ib]

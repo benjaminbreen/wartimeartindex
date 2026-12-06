@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Now in museums — The Wartime Art Index</title>
+    <meta
+      name="description"
+      content="Paintings photographed in 1933–1945 auction catalogues and in the Linz, Göring and ERR records, matched by image to paintings now in museum and state collections."
+    />
+    <!--page-path:/museums-->
+    <!--head:common-->
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="/" class="brand-wordmark">THE WARTIME ART INDEX</a>
+        <nav class="header-nav" aria-label="Primary">
+          <a class="nav-link" href="/">Search</a>
+          <a class="nav-link" href="/matches">Matches</a>
+          <a class="nav-link active" href="/museums" aria-current="page">Museums</a>
+          <a class="nav-link" href="/leads">Leads</a>
+          <a class="nav-link" href="/names">Names</a>
+          <a class="nav-link" href="/atlas.html">All photographs</a>
+          <a class="nav-link" href="/about">About</a>
+          <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container matches-page museums-page">
+      <header class="matches-head">
+        <p class="micro-label">Now in museums</p>
+        <h1>Where the paintings are now</h1>
+        <p class="matches-lede">
+          Paintings photographed in auction catalogues of 1933–1945, in the Linz and Göring records and on ERR cards,
+          matched by image to paintings in museum and state collections today.
+        </p>
+        <p class="matches-how">
+          Each photograph in the index was compared with about 37,600 paintings from museum and state collections
+          that publish their images. Likely pairs were then checked point by point: the two photographs had to line up
+          in detail, not just look alike. Each pair was finally checked by eye by Claude (AI), not by a person; pairs
+          showing a copy, a second version or a postcard of the painting were left out. <strong>Not named in the
+          record</strong> marks pairs where the index record does not mention the museum, so the link comes only from
+          the match. A match says the two photographs show one painting. It does not say how the painting reached the
+          museum or whether its history is complete: check the museum's own record.
+          <a href="/about#museums">How this was done</a>
+        </p>
+      </header>
+
+      <div class="matches-controls" role="search">
+        <div class="segmented matches-tiers" role="radiogroup" aria-label="Show">
+          <button type="button" class="seg-btn active" data-named="all" role="radio" aria-checked="true">All</button>
+          <button type="button" class="seg-btn" data-named="0" role="radio" aria-checked="false">Not named in the record</button>
+          <button type="button" class="seg-btn" data-named="1" role="radio" aria-checked="false">Named in the record</button>
+        </div>
+        <label class="matches-field">
+          <span class="micro-label">Museum</span>
+          <select id="mu-museum"><option value="">All museums</option></select>
+        </label>
+        <label class="matches-field">
+          <span class="micro-label">Source</span>
+          <select id="mu-source"><option value="">All sources</option></select>
+        </label>
+        <label class="matches-field matches-q">
+          <span class="micro-label">Filter</span>
+          <input id="mu-q" type="search" placeholder="Artist, title, auction house…" autocomplete="off" />
+        </label>
+      </div>
+      <p class="matches-count" id="mu-count" aria-live="polite">Loading…</p>
+
+      <div class="matches-list" id="mu-list"></div>
+      <div class="matches-more"><button type="button" class="btn-subtle hidden" id="mu-more">Show more</button></div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <p>
+          The Wartime Art Index: 36,740 photographs from 1933–1945 auction catalogues, the Linz and Göring
+          archives, the ERR's records of seized art and Wikimedia Commons. Research overseen by Benjamin Breen, University of California, Santa Cruz.
+          Museum photographs are shown small, with a link to each museum's record.
+        </p>
+      </div>
+    </footer>
+    <script type="module" src="/src/museums-page.js"></script>
+  </body>
+</html>
