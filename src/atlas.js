@@ -7,7 +7,11 @@
  * laid over the tiles on screen. Re-sorting moves every tile to its new cell in an animated
  * sweep. Grouped arrangements lay out each group as its own small similarity map.
  */
+import { inject } from "@vercel/analytics";
 import { ThumbnailStore } from "./thumbs.js";
+
+// Initialize Vercel Web Analytics
+inject();
 import { mountJourneyMap } from "./journey-map.js";
 import { loadRecord, renderRecord, recordTitle, recordEyebrow, recordCitation, recordPagePath } from "./records.js";
 

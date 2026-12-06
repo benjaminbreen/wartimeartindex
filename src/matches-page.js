@@ -1,6 +1,10 @@
 /* The Matches page (/matches): groups of photographs in different sources that look like the same object. */
 
+import { inject } from "@vercel/analytics";
 import { DATA_BASE, pruneDataCaches } from "./data.js";
+
+// Initialize Vercel Web Analytics
+inject();
 import { ThumbnailStore } from "./thumbs.js";
 import { loadMatches, groupPairs, SOURCE_NAMES, SOURCE_SHORT, TIER_LABELS, CUE_LABELS, cueChips, pct, esc } from "./matches.js";
 

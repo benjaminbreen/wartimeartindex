@@ -1,7 +1,11 @@
 /* Behaviour for a record's own page (/r/<idx>). The page is complete without this script:
    it only adds the theme toggle, copy buttons, tag links, the image fade-in, the "/" shortcut and the arrow keys. */
 
+import { inject } from "@vercel/analytics";
 import { loadRecord, recordCitation } from "./records.js";
+
+// Initialize Vercel Web Analytics
+inject();
 import { DATA_BASE } from "./data.js";
 import { mountJourneyMap } from "./journey-map.js";
 import { loadMatches, renderMatchSection, fillMatchThumbs } from "./matches.js";

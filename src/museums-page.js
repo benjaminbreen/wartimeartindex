@@ -1,7 +1,11 @@
 /* The Museums page (/museums): records in the index matched by image to paintings in museum and state
    collections today (built by scripts/build_museum_matches.py into museum_matches.json). */
 
+import { inject } from "@vercel/analytics";
 import { DATA_BASE, dataUrl, pruneDataCaches } from "./data.js";
+
+// Initialize Vercel Web Analytics
+inject();
 import { ThumbnailStore } from "./thumbs.js";
 import { SOURCE_NAMES, esc } from "./matches.js";
 

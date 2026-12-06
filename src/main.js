@@ -1,3 +1,4 @@
+import { inject } from "@vercel/analytics";
 import { ThumbnailStore } from "./thumbs.js";
 import { loadRecord, renderRecord, recordTitle, recordEyebrow, recordCitation, recordPagePath } from "./records.js";
 import { DATA_BASE, dataUrl } from "./data.js";
@@ -5,6 +6,9 @@ import { mountJourneyMap } from "./journey-map.js";
 import { loadMatches, renderMatchSection, fillMatchThumbs } from "./matches.js";
 import { loadNameLinks, insertNameLinks } from "./names.js";
 import { loadPostwar, insertPostwar } from "./postwar.js";
+
+// Initialize Vercel Web Analytics
+inject();
 const MOSAIC_DISPLAY_COUNT = 216;
 const DECORATIVE_TYPE_NAMES = new Set([
   "ceramics_porcelain",
