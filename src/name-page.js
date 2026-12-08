@@ -1,7 +1,11 @@
 /* Behaviour for a name's page (/names/<id>). The server sends the first records as plain HTML; this script
    loads the full list and adds photographs, role and source filters, sorting and paging. */
 
+import { inject } from "@vercel/analytics";
 import { DATA_BASE, dataUrl } from "./data.js";
+
+// Initialize Vercel Web Analytics
+inject();
 import { ThumbnailStore } from "./thumbs.js";
 import { mountFlowMap } from "./journey-map.js";
 import { SOURCE_NAMES, rowHtml } from "../server/name-page.js";

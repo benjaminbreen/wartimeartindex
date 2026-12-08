@@ -1,6 +1,10 @@
 /* The Names page (/names): every collector, dealer, auction house and agency with its own page. */
 
+import { inject } from "@vercel/analytics";
 import { DATA_BASE, dataUrl } from "./data.js";
+
+// Initialize Vercel Web Analytics
+inject();
 import { ThumbnailStore } from "./thumbs.js";
 import { KIND_LABELS } from "../server/name-page.js";
 

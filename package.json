@@ -10,7 +10,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@huggingface/transformers": "^3.4.0"
+    "@huggingface/transformers": "^3.4.0",
+    "@vercel/analytics": "^2.0.1"
   },
   "devDependencies": {
     "vite": "^6.2.0"
